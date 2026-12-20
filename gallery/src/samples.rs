@@ -9,7 +9,7 @@ impl Gallery {
     pub(super) fn customize_button(&self, cx: &Context<Self>) -> Button {
         ui::button("customize-button", tr(cx, "gallery-customize-button"), cx)
             .icon(IconName::SlidersHorizontal)
-            .on_click(cx.listener(|this, _, _, cx| this.open_example(Example::Button, cx)))
+            .on_click(cx.listener(|this, _, w, cx| this.open_example(Example::Button, w, cx)))
     }
 
     pub(super) fn controls(&self, width: Pixels, cx: &Context<Self>) -> Div {
@@ -39,7 +39,7 @@ impl Gallery {
                             ui::notify(tr(cx, "gallery-saved"), w, cx)
                         })
                     }
-                    _ => this.navigate(Page::Settings, cx),
+                    _ => this.open_page(Page::Settings, w, cx),
                 }))
             }),
         );

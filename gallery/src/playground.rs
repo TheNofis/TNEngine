@@ -47,6 +47,7 @@ struct ButtonOptions {
 
 pub(super) struct Playground {
     example: Example,
+    example_focus: [FocusHandle; Example::ALL.len()],
     scroll: ScrollHandle,
     inspector_anchor: ScrollAnchor,
     to_inspector: FocusHandle,
@@ -104,6 +105,7 @@ impl Playground {
         .detach();
         Self {
             example: Example::Card,
+            example_focus: Example::ALL.map(|_| cx.focus_handle()),
             inspector_anchor: ScrollAnchor::for_handle(scroll.clone()),
             scroll,
             to_inspector: cx.focus_handle(),
@@ -125,6 +127,10 @@ impl Playground {
 
     pub(super) fn example(&self) -> Example {
         self.example
+    }
+
+    pub(super) fn selected_focus(&self) -> FocusHandle {
+        self.example_focus[self.example as usize].clone()
     }
 
     pub(super) fn select(&mut self, example: Example, cx: &mut Context<Self>) {
@@ -180,6 +186,7 @@ impl Playground {
         let buttons = Example::ALL.map(|example| {
             let (icon, key) = example.info();
             ui::button(key, tr(cx, key), cx)
+                .track_focus(&self.example_focus[example as usize])
                 .selected(self.example == example)
                 .px(if show_icons { t.padding } else { px(3.) })
                 .when(layout.short_header, |s| s.flex_grow(1.))

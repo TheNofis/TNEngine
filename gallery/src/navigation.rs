@@ -13,7 +13,7 @@ use tnengine::{
     prelude::*,
 };
 
-gpui::actions!(gallery, [FindSection]);
+gpui::actions!(gallery, [FindSection, SwitchPane]);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Page {
@@ -71,9 +71,40 @@ impl Gallery {
         cx.notify();
     }
 
-    pub(super) fn open_example(&mut self, example: Example, cx: &mut Context<Self>) {
+    fn focus_content(&self, w: &mut Window, cx: &mut App) {
+        if self.page == Page::Playground {
+            self.playground.read(cx).selected_focus().focus(w, cx);
+        } else {
+            self.content_focus.focus(w, cx);
+        }
+    }
+
+    pub(super) fn switch_pane(&self, w: &mut Window, cx: &mut Context<Self>) {
+        if w.has_active_dialog(cx) {
+            return;
+        }
+        if self.content_focus.contains_focused(w, cx) {
+            self.current_section.focus(w, cx);
+            w.focus_next(cx);
+        } else {
+            self.focus_content(w, cx);
+        }
+    }
+
+    pub(super) fn open_page(&mut self, page: Page, w: &mut Window, cx: &mut Context<Self>) {
+        self.navigate(page, cx);
+        self.focus_content(w, cx);
+    }
+
+    pub(super) fn open_example(
+        &mut self,
+        example: Example,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.navigate(Page::Playground, cx);
         self.playground.update(cx, |pg, cx| pg.select(example, cx));
+        self.focus_content(w, cx);
     }
 
     pub(super) fn find_section(&self, w: &mut Window, cx: &mut Context<Self>) {
@@ -132,13 +163,12 @@ impl Gallery {
                         if index.section == 0
                             && let Some(&page) = Page::ALL.get(index.row)
                         {
-                            this.navigate(page, cx);
+                            this.open_page(page, w, cx);
                         } else if index.section == 1
                             && let Some(&example) = Example::ALL.get(index.row)
                         {
-                            this.open_example(example, cx);
+                            this.open_example(example, w, cx);
                         }
-                        this.focus.focus(w, cx);
                     });
                 });
             dialog
@@ -233,6 +263,13 @@ impl Gallery {
             } else {
                 layout::nav_item(key, icon, tr(cx, key), selected, cx)
             };
+            let item = item.when(selected, |s| {
+                s.tooltip(format!(
+                    "{} · {} (F6)",
+                    tr(cx, key),
+                    tr(cx, "gallery-switch-pane")
+                ))
+            });
             let item = ui::row(cx)
                 .w_full()
                 .relative()
@@ -240,7 +277,7 @@ impl Gallery {
                 .flex_shrink_0()
                 .child(item.on_click(cx.listener(move |this, _, _, cx| this.navigate(page, cx))))
                 .when(selected, |s| {
-                    s.child(
+                    s.track_focus(&self.current_section).tab_stop(false).child(
                         div()
                             .absolute()
                             .left_0()

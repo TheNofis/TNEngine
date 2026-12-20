@@ -46,8 +46,7 @@ impl Fields {
                 InputEvent::PressEnter { .. } => {
                     let first = this.fields.matches(cx).next();
                     if let Some(page) = first {
-                        this.navigate(page, cx);
-                        this.focus.focus(w, cx);
+                        this.open_page(page, w, cx);
                     }
                 }
                 _ => {}
@@ -249,10 +248,7 @@ impl Gallery {
                     .aria_selected(selected)
                     .when(selected, |s| s.bg(t.colors.selected))
                     .child(row)
-                    .on_click(cx.listener(move |this, _, w, cx| {
-                        this.navigate(page, cx);
-                        this.focus.focus(w, cx);
-                    })),
+                    .on_click(cx.listener(move |this, _, w, cx| this.open_page(page, w, cx))),
             );
         }
         ui::card(cx)

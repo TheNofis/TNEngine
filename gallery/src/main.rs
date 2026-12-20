@@ -7,7 +7,7 @@ mod navigation;
 mod playground;
 mod samples;
 
-use navigation::{FindSection, Page};
+use navigation::{FindSection, Page, SwitchPane};
 use playground::Playground;
 use tnengine::{
     components::{WindowExt, scroll::ScrollableElement},
@@ -79,6 +79,8 @@ impl Layout {
 
 struct Gallery {
     focus: FocusHandle,
+    current_section: FocusHandle,
+    content_focus: FocusHandle,
     scroll: ScrollHandle,
     page: Page,
     playground: Entity<Playground>,
@@ -104,11 +106,17 @@ impl Gallery {
         } else {
             "ctrl-k"
         };
-        cx.bind_keys([KeyBinding::new(shortcut, FindSection, Some("Gallery"))]);
+        cx.bind_keys([
+            KeyBinding::new(shortcut, FindSection, Some("Gallery")),
+            KeyBinding::new("f6", SwitchPane, Some("Gallery")),
+            KeyBinding::new("shift-f6", SwitchPane, Some("Gallery")),
+        ]);
         let scroll = ScrollHandle::default();
         let playground = cx.new(|cx| Playground::new(scroll.clone(), w, cx));
         Self {
             focus,
+            current_section: cx.focus_handle(),
+            content_focus: cx.focus_handle(),
             scroll,
             page: Page::Playground,
             playground,
@@ -185,6 +193,15 @@ impl Render for Gallery {
         let t = tokens(cx);
         let viewport = w.viewport_size();
         let layout = Layout::new(viewport.width, t);
+        // После перехода из поиска порядок Tab известен только у новой страницы.
+        if self.content_focus.is_focused(w) {
+            let target = self.content_focus.clone();
+            w.on_next_frame(move |w, cx| {
+                if target.is_focused(w) {
+                    w.focus_next(cx);
+                }
+            });
+        }
         let content = ui::column(cx)
             .items_center()
             .px(layout.inset)
@@ -195,6 +212,8 @@ impl Render for Gallery {
         let area = div()
             .id(("page", self.page as usize))
             .size_full()
+            .track_focus(&self.content_focus)
+            .tab_stop(false)
             .track_scroll(&self.scroll)
             .overflow_y_scroll()
             .child(content);
@@ -210,6 +229,7 @@ impl Render for Gallery {
             .key_context("Gallery")
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &FindSection, w, cx| this.find_section(w, cx)))
+            .on_action(cx.listener(|this, _: &SwitchPane, w, cx| this.switch_pane(w, cx)))
     }
 }
 

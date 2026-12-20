@@ -28,6 +28,7 @@ gallery-theme = Appearance
 gallery-search = Find a section
 gallery-find = Find a section or example
 gallery-sections = Sections
+gallery-switch-pane = Switch pane
 gallery-samples = Playground examples
 gallery-quick-theme = Palette and accent color
 gallery-name-field = Project name

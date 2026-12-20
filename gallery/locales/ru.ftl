@@ -28,6 +28,7 @@ gallery-theme = Оформление
 gallery-search = Найти раздел
 gallery-find = Найти раздел или пример
 gallery-sections = Разделы
+gallery-switch-pane = Сменить панель
 gallery-samples = Примеры в конструкторе
 gallery-quick-theme = Палитра и цвет акцента
 gallery-name-field = Название проекта
