@@ -1,5 +1,6 @@
 //! Разрешение темы в цвета и размеры и их передача в gpui-component.
 use gpui::{App, Global, Hsla, Pixels, Window, px, rgb};
+use gpui_base::Spring;
 use gpui_component::{Theme as ComponentTheme, ThemeMode as ComponentMode};
 use std::time::Duration;
 use tn_core::{Accent, Density, Palette, Theme, ThemeMode};
@@ -161,17 +162,19 @@ impl Tokens {
 
 /// Текущие параметры после инициализации TNEngine.
 pub fn tokens(cx: &App) -> Tokens {
-    *cx.global::<Tokens>()
+    let mut t = *cx.global::<Tokens>();
+    // В Linux портальная настройка движения может прийти уже после открытия окна.
+    t.animations &= !cx.reduce_motion();
+    t
 }
 
 /// Применяет тему к глобальным компонентам и обновляет все окна.
-pub fn apply_theme(mut theme: Theme, window: &mut Window, cx: &mut App) {
+pub fn apply_theme(theme: Theme, window: &mut Window, cx: &mut App) {
     let mode = match theme.mode {
         ThemeMode::System => ComponentMode::from(window.appearance()),
         ThemeMode::Light => ComponentMode::Light,
         ThemeMode::Dark => ComponentMode::Dark,
     };
-    theme.animations &= !cx.reduce_motion();
     let t = Tokens::resolve(theme, mode.is_dark());
     let c = t.colors;
     cx.set_global(t);
@@ -194,6 +197,10 @@ pub fn apply_theme(mut theme: Theme, window: &mut Window, cx: &mut App) {
             base.motion.duration_fast = Duration::ZERO;
             base.motion.duration_normal = Duration::ZERO;
             base.motion.duration_slow = Duration::ZERO;
+            // Switch и Slider сами выбирают режим перемещения бегунка.
+            // Нулевая длительность пружины сохраняет мгновенный отклик при любом режиме.
+            base.motion.spring_move = Spring::new(Duration::ZERO);
+            base.motion.spring_control = Spring::new(Duration::ZERO);
         }
         let v = &mut base.colors;
         v.background = c.background;
@@ -214,6 +221,9 @@ pub fn apply_theme(mut theme: Theme, window: &mut Window, cx: &mut App) {
         v.button_foreground = c.text;
         v.button_hover = c.hover;
         v.button_active = c.border;
+        // gpui-component использует danger для ошибок Field и обязательных полей.
+        v.danger = c.danger;
+        v.danger_foreground = c.on_accent;
         v.button_danger = c.danger;
         v.button_danger_foreground = c.on_accent;
         v.button_danger_hover = c.danger.blend(c.text.opacity(0.1));
@@ -236,6 +246,7 @@ pub fn apply_theme(mut theme: Theme, window: &mut Window, cx: &mut App) {
         v.list_hover = c.hover;
         v.list_active = c.selected;
         v.list_active_border = c.accent;
+        v.list_highlight_foreground = c.accent;
         v.progress_bar = c.accent;
         v.link = c.accent;
         v.tab_active_foreground = c.accent;

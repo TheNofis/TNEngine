@@ -1,0 +1,17 @@
+timer-title = Таймер
+timer-task = Напоминание
+timer-seconds = Через сколько секунд
+timer-start = Запустить
+timer-cancelled = Таймер остановлен.
+timer-stop = Остановить
+timer-elapsed = Прошло времени
+timer-done = Время вышло
+timer-system = Рабочий стол
+timer-notify = Уведомить по завершении
+timer-tray = Значок в системном трее
+timer-shortcut = Открывать таймер по Ctrl+Shift+F8
+timer-open = Показать таймер
+timer-connecting = Ожидаем разрешения системы…
+timer-conflict = Сочетание или значок уже заняты.
+timer-unavailable = Служба недоступна или доступ запрещён.
+timer-invalid = Проверьте параметры подключения.

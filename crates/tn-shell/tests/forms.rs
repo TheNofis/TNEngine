@@ -2,7 +2,7 @@
 #![cfg(target_os = "linux")]
 
 use gpui::{AppContext, Context, Entity, Focusable, IntoElement, QuitMode, Render, Window};
-use gpui_component::{form::v_form, input::InputEvent};
+use gpui_component::{ActiveTheme, form::v_form, input::InputEvent};
 use std::{cell::Cell, rc::Rc};
 use tn_core::{Form, Rule, ValidationError, i18n::Catalog};
 use tn_ui::{FormInputs, FormSubmit, Translations};
@@ -33,6 +33,7 @@ fn invalid_form_focuses_the_first_error_and_enter_submits_once() {
             cx.set_global(Translations(Catalog::new(&[]).unwrap()));
             let window = cx.open_window(Default::default(), |w, cx| {
                 tn_ui::theme::apply_theme(tn_core::Theme::default(), w, cx);
+                assert_eq!(cx.theme().danger, tn_ui::tokens(cx).colors.danger);
                 cx.new(|cx| {
                     let form = Form::new().field("name", "", [Rule::Required]).field(
                         "email",

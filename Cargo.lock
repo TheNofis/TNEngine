@@ -6350,6 +6350,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tn-services"
+version = "0.1.0"
+dependencies = [
+ "tnengine",
+]
+
+[[package]]
 name = "tn-shell"
 version = "0.1.0"
 dependencies = [
@@ -6384,6 +6391,7 @@ name = "tn-ui"
 version = "0.1.0"
 dependencies = [
  "gpui",
+ "gpui-base",
  "gpui-component",
  "gpui-kit-assets",
  "tn-core",

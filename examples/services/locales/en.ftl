@@ -1,0 +1,17 @@
+timer-title = Timer
+timer-task = Reminder
+timer-seconds = Delay in seconds
+timer-start = Start
+timer-cancelled = Timer stopped.
+timer-stop = Stop
+timer-elapsed = Elapsed time
+timer-done = Time’s up
+timer-system = Desktop
+timer-notify = Notify me when the timer ends
+timer-tray = Show a tray icon
+timer-shortcut = Open timer with Ctrl+Shift+F8
+timer-open = Show timer
+timer-connecting = Waiting for system permission…
+timer-conflict = The shortcut or tray icon is already in use.
+timer-unavailable = Service unavailable or permission denied.
+timer-invalid = Check the desktop configuration.
