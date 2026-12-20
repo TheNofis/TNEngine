@@ -2,7 +2,7 @@
 mod inspector;
 mod preview;
 
-use super::{Layout, appearance};
+use super::{Layout, appearance, copy::Copies};
 use std::sync::Arc;
 use tnengine::{
     components::slider::{SliderEvent, SliderState},
@@ -46,6 +46,7 @@ struct ButtonOptions {
 }
 
 pub(super) struct Playground {
+    copies: Copies,
     example: Example,
     example_focus: [FocusHandle; Example::ALL.len()],
     scroll: ScrollHandle,
@@ -70,7 +71,13 @@ const HEIGHT: f32 = 172.;
 const PROGRESS: f32 = 65.;
 
 impl Playground {
-    pub(super) fn new(scroll: ScrollHandle, w: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(super) fn new(
+        scroll: ScrollHandle,
+        copies: Copies,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        copies.observe(cx);
         let title = cx.new(|cx| InputState::new(w, cx).placeholder(tr(cx, "gallery-lake")));
         let label = cx.new(|cx| InputState::new(w, cx).placeholder(tr(cx, "gallery-save")));
         for input in [&title, &label] {
@@ -104,6 +111,7 @@ impl Playground {
         })
         .detach();
         Self {
+            copies,
             example: Example::Card,
             example_focus: Example::ALL.map(|_| cx.focus_handle()),
             inspector_anchor: ScrollAnchor::for_handle(scroll.clone()),
@@ -258,7 +266,7 @@ impl Render for Playground {
             .gap(t.padding + px(4.))
             .child(self.header(layout, cx))
             .child(stage)
-            .child(appearance::theme(width, w, cx))
+            .child(appearance::theme(width, &self.copies, w, cx))
     }
 }
 

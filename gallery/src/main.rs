@@ -1,5 +1,6 @@
 //! Интерактивная галерея TNEngine.
 mod appearance;
+mod copy;
 mod fields;
 mod foundation;
 mod layout_sample;
@@ -88,6 +89,7 @@ struct Gallery {
     layout_focus: [FocusHandle; 2],
     scroll: ScrollHandle,
     page: Page,
+    copies: copy::Copies,
     playground: Entity<Playground>,
     fields: fields::Fields,
     feedback: ui::State,
@@ -117,7 +119,9 @@ impl Gallery {
             KeyBinding::new("shift-f6", SwitchPane, Some("Gallery")),
         ]);
         let scroll = ScrollHandle::default();
-        let playground = cx.new(|cx| Playground::new(scroll.clone(), w, cx));
+        let copies = copy::Copies::new(cx);
+        copies.observe(cx);
+        let playground = cx.new(|cx| Playground::new(scroll.clone(), copies.clone(), w, cx));
         Self {
             focus,
             current_section: cx.focus_handle(),
@@ -128,6 +132,7 @@ impl Gallery {
             layout_focus: std::array::from_fn(|_| cx.focus_handle()),
             scroll,
             page: Page::Playground,
+            copies,
             playground,
             fields: fields::Fields::new(w, cx),
             feedback: ui::State::Empty,
@@ -159,7 +164,9 @@ impl Gallery {
                 })
                 .child(div().text_color(t.colors.muted).child(tr(cx, desc)));
             let action = match self.page {
-                Page::Foundation => Some(foundation::copy_palette(cx).into_any_element()),
+                Page::Foundation => {
+                    Some(foundation::copy_palette(&self.copies, cx).into_any_element())
+                }
                 Page::Controls => Some(self.customize_button(cx).into_any_element()),
                 Page::Feedback => Some(self.feedback_picker(layout, cx).into_any_element()),
                 Page::Layout => Some(self.layout_picker(layout, cx).into_any_element()),
@@ -183,7 +190,7 @@ impl Gallery {
             Page::Controls => content.child(self.controls(layout.content, cx)),
             Page::Fields => content.child(self.fields(layout.content, cx)),
             Page::Feedback => content.child(self.feedback(cx)),
-            Page::Foundation => content.child(foundation::page(layout.content, cx)),
+            Page::Foundation => content.child(foundation::page(layout.content, &self.copies, cx)),
             Page::Layout => content.child(self.layout_sample(layout.content, cx)),
             Page::Settings => content.child(settings::page_with_rows(
                 cx,
@@ -243,6 +250,7 @@ impl Render for Gallery {
                 .vertical_scrollbar(&self.scroll),
         );
         layout::split(layout.rail, self.nav(layout, viewport.height, cx), body, cx)
+            .child(self.copies.announcement(cx))
             .key_context("Gallery")
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &FindSection, w, cx| this.find_section(w, cx)))

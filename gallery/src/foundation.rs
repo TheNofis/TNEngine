@@ -1,7 +1,8 @@
 //! Справочник текущей темы. Имена цветов совпадают с полями `ui::Colors`.
+use super::copy::{Copies, Source};
 use tnengine::{
     components::{ActiveTheme, Colorize, button::Button},
-    gpui::{Axis, ClipboardItem, Div, FontWeight, Hsla, Pixels},
+    gpui::{Axis, Div, FontWeight, Hsla, Pixels},
     prelude::*,
 };
 
@@ -39,17 +40,23 @@ fn palette_text(c: ui::Colors) -> String {
         .join("\n")
 }
 
-pub(super) fn copy_palette(cx: &App) -> Button {
+pub(super) fn copy_palette(copies: &Copies, cx: &App) -> Button {
+    let c = tokens(cx).colors;
+    let source = Source::Palette(c.background, c.accent);
+    let copied = copies.active(source, cx);
     ui::button("copy-palette", tr(cx, "gallery-copy-palette"), cx)
-        .icon(IconName::ClipboardCopy)
-        .on_click(|_, w, cx| {
-            cx.write_to_clipboard(ClipboardItem::new_string(palette_text(tokens(cx).colors)));
-            ui::notify(tr(cx, "gallery-palette-copied"), w, cx);
+        .icon(if copied {
+            IconName::Check
+        } else {
+            IconName::ClipboardCopy
         })
+        .when(copied, |b| b.text_color(c.success))
+        .on_click(copies.handler(source, |cx| palette_text(tokens(cx).colors)))
 }
 
-fn swatch((name, color): Swatch, stacked: bool, cx: &App) -> Button {
+fn swatch((name, color): Swatch, stacked: bool, copies: &Copies, cx: &App) -> Button {
     let t = tokens(cx);
+    let source = Source::Color(name, color);
     let value = color.to_hex();
     let label = format!("{} {name} · {value}", tr(cx, "gallery-copy"));
     let sample = div()
@@ -81,25 +88,24 @@ fn swatch((name, color): Swatch, stacked: bool, cx: &App) -> Button {
                 .gap(t.gap)
                 .child(sample)
                 .child(legend)
-                .child(
-                    Icon::new(IconName::Copy)
-                        .size(t.body)
-                        .text_color(t.colors.muted),
-                ),
+                .child(copies.color_icon(source, cx)),
         )
-        .on_click(move |_, w, cx| {
-            cx.write_to_clipboard(ClipboardItem::new_string(value.clone()));
-            ui::notify(format!("{} · {value}", tr(cx, "gallery-copied")), w, cx);
-        })
+        .on_click(copies.handler(source, move |_| value.clone()))
 }
 
-fn color_group(title: &'static str, group: [Swatch; 7], stacked: bool, cx: &App) -> Div {
+fn color_group(
+    title: &'static str,
+    group: [Swatch; 7],
+    stacked: bool,
+    copies: &Copies,
+    cx: &App,
+) -> Div {
     let rows = ui::Toolbar::new(title)
         .axis(Axis::Vertical)
         .aria_label(tr(cx, title))
         .flex()
         .flex_col()
-        .children(group.map(|item| swatch(item, stacked, cx)));
+        .children(group.map(|item| swatch(item, stacked, copies, cx)));
     ui::column(cx)
         .min_w_0()
         .child(ui::heading(tr(cx, title), cx))
@@ -155,7 +161,7 @@ fn typography(width: Pixels, cx: &App) -> Div {
         }))
 }
 
-pub(super) fn page(width: Pixels, cx: &App) -> Div {
+pub(super) fn page(width: Pixels, copies: &Copies, cx: &App) -> Div {
     let t = tokens(cx);
     let [surfaces, foreground] = colors(t.colors);
     // В строке должны уместиться образец, «background», семь знаков HEX и иконка.
@@ -173,8 +179,20 @@ pub(super) fn page(width: Pixels, cx: &App) -> Div {
                 .grid()
                 .grid_cols(cols)
                 .gap(t.padding)
-                .child(color_group("gallery-surfaces", surfaces, stacked, cx))
-                .child(color_group("gallery-foreground", foreground, stacked, cx)),
+                .child(color_group(
+                    "gallery-surfaces",
+                    surfaces,
+                    stacked,
+                    copies,
+                    cx,
+                ))
+                .child(color_group(
+                    "gallery-foreground",
+                    foreground,
+                    stacked,
+                    copies,
+                    cx,
+                )),
         )
         .child(typography(width, cx))
 }

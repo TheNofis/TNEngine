@@ -1,4 +1,5 @@
 use super::{Example, HEIGHT, Playground, Style, field_text, stage_header};
+use crate::copy::Source;
 use std::sync::Arc;
 use tnengine::{
     components::{
@@ -6,8 +7,8 @@ use tnengine::{
         progress::{Progress, ProgressCircle},
     },
     gpui::{
-        Bounds, ClipboardItem, Div, Hsla, Image, ImageFormat, ObjectFit, Pixels, Role, StyledImage,
-        canvas, fill, img, point, size,
+        Bounds, Div, Hsla, Image, ImageFormat, ObjectFit, Pixels, Role, StyledImage, canvas, fill,
+        img, point, size,
     },
     prelude::*,
 };
@@ -185,13 +186,24 @@ impl Playground {
             .when(self.show_size, |s| {
                 s.child(ui::caption("1200 × 500 px", cx))
             });
-        let copy = ui::button("copy-cover", tr(cx, "gallery-copy-svg"), cx)
+        let source = Source::Cover(tint);
+        let copied = self.copies.active(source, cx);
+        let label = if copied && !self.copy_icon {
+            "gallery-copied-svg"
+        } else {
+            "gallery-copy-svg"
+        };
+        let copy = ui::button("copy-cover", tr(cx, label), cx)
             .primary()
-            .when(self.copy_icon, |s| s.icon(IconName::Copy))
-            .on_click(move |_, w, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(exported_svg(tint)));
-                ui::notify(tr(cx, "gallery-copied-svg"), w, cx);
-            });
+            .accessibility_label(tr(cx, "gallery-copy-svg"))
+            .when(self.copy_icon, |s| {
+                s.icon(if copied {
+                    IconName::Check
+                } else {
+                    IconName::Copy
+                })
+            })
+            .on_click(self.copies.handler(source, move |_| exported_svg(tint)));
         let two_rows = width < (t.body * 21.).max(px(312.));
         let summary = ui::row(cx)
             .p(t.padding)

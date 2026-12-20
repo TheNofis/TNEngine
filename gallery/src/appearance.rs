@@ -1,7 +1,8 @@
 //! Выбор оформления в конструкторе и на панели инструментов.
+use super::copy::{Copies, Source};
 use tnengine::{
     components::{ActiveTheme, Colorize, button::Button, popover::Popover},
-    gpui::{Anchor, ClipboardItem, Div, FontWeight, Pixels, relative},
+    gpui::{Anchor, Div, FontWeight, Pixels, relative},
     prelude::*,
 };
 
@@ -68,9 +69,10 @@ pub(super) fn picker(wide: bool, cx: &App) -> Popover {
         })
 }
 
-pub(super) fn theme(width: Pixels, w: &mut Window, cx: &mut App) -> Div {
+pub(super) fn theme(width: Pixels, copies: &Copies, w: &mut Window, cx: &mut App) -> Div {
     let t = tokens(cx);
     let color = t.colors.accent.to_hex();
+    let source = Source::Color("accent-hex", t.colors.accent);
     let copy = Button::new("accent-hex")
         .h(t.control)
         .child(
@@ -82,18 +84,11 @@ pub(super) fn theme(width: Pixels, w: &mut Window, cx: &mut App) -> Div {
                         .font_family(cx.theme().mono_font_family.clone())
                         .child(color.clone()),
                 )
-                .child(
-                    Icon::new(IconName::Copy)
-                        .size(t.body)
-                        .text_color(t.colors.muted),
-                ),
+                .child(copies.color_icon(source, cx)),
         )
         .accessibility_label(format!("{} {color}", tr(cx, "gallery-copy-accent")))
         .tooltip(tr(cx, "gallery-copy-accent"))
-        .on_click(move |_, w, cx| {
-            cx.write_to_clipboard(ClipboardItem::new_string(color.clone()));
-            ui::notify(format!("{} · {color}", tr(cx, "gallery-copied")), w, cx);
-        });
+        .on_click(copies.handler(source, move |_| color.clone()));
     let count = if width >= (t.body * 9. + t.gap) * 4. {
         4
     } else {
