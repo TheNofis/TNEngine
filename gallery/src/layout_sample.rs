@@ -1,13 +1,15 @@
 //! Сравнение одной и двух панелей в реальной области просмотра.
 use super::{Gallery, Layout};
 use tnengine::{
-    components::ActiveTheme,
-    gpui::{Axis, Div, Pixels, Role},
+    components::{ActiveTheme, InteractiveElementExt, resize_handle},
+    gpui::{Axis, ClickEvent, Div, DragMoveEvent, Empty, Pixels, Role},
     prelude::*,
 };
 
 pub(super) const INITIAL_WIDTH: Pixels = px(190.);
 const STEP: Pixels = px(16.);
+
+struct ResizeMenu;
 
 struct Panes {
     menu: Pixels,
@@ -22,7 +24,7 @@ impl Panes {
         let inner = width - px(2.);
         let min = (t.body * 11.).max(px(164.));
         let max = (inner - t.body * 15.).min(px(320.));
-        let compact = max < min;
+        let compact = max <= min;
         let menu = if !split {
             px(0.)
         } else if compact {
@@ -92,6 +94,11 @@ impl Gallery {
             .child(menu)
     }
 
+    fn reset_menu_width(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.sidebar_width = INITIAL_WIDTH;
+        cx.notify();
+    }
+
     fn menu_width(&self, panes: Panes, cx: &Context<Self>) -> Div {
         let label = tr(cx, "gallery-menu-width");
         let value = panes.menu;
@@ -129,10 +136,12 @@ impl Gallery {
                     .font_family(cx.theme().mono_font_family.clone())
                     .w(tokens(cx).body * 4.5)
                     .child(format!("{:.0} px", value.as_f32()))
-                    .child(ui::announcement(
-                        "menu-measure",
-                        format!("{label} · {:.0} px", value.as_f32()),
-                    )),
+                    .when(!cx.has_active_drag(), |s| {
+                        s.child(ui::announcement(
+                            "menu-measure",
+                            format!("{label} · {:.0} px", value.as_f32()),
+                        ))
+                    }),
             )
             .child(step(true))
             .child(
@@ -143,12 +152,35 @@ impl Gallery {
                     cx,
                 )
                 .disabled(self.sidebar_width == INITIAL_WIDTH)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.sidebar_width = INITIAL_WIDTH;
-                    cx.notify();
-                })),
+                .on_click(cx.listener(Self::reset_menu_width)),
             );
-        ui::setting_row(label, buttons, cx)
+        ui::column(cx)
+            .gap_0()
+            .child(ui::setting_row(label, buttons, cx).pb_0())
+            .child(ui::caption(tr(cx, "gallery-drag-menu"), cx))
+    }
+
+    fn split_view(&self, panes: &Panes, detail: Div, cx: &Context<Self>) -> Div {
+        let menu = self.sample_menu(panes, cx);
+        if panes.compact {
+            return layout::split(panes.menu, menu, detail, cx);
+        }
+        let handle = resize_handle("sample-divider", Axis::Horizontal)
+            .on_drag(ResizeMenu, |_, _, _, cx| cx.new(|_| Empty))
+            .on_double_click(cx.listener(Self::reset_menu_width));
+        let detail = detail.relative().child(handle);
+        let (min, max) = (panes.min, panes.max);
+        layout::split(panes.menu, menu.border_r_0(), detail, cx).on_drag_move(cx.listener(
+            move |this, e: &DragMoveEvent<ResizeMenu>, _, cx| {
+                let width = (e.event.position.x - e.bounds.left())
+                    .round()
+                    .clamp(min, max);
+                if this.sidebar_width != width {
+                    this.sidebar_width = width;
+                    cx.notify();
+                }
+            },
+        ))
     }
 
     pub(super) fn layout_sample(&self, width: Pixels, cx: &Context<Self>) -> Div {
@@ -184,7 +216,7 @@ impl Gallery {
             .child(div().flex_1())
             .child(measure);
         let content = if self.split {
-            layout::split(panes.menu, self.sample_menu(&panes, cx), detail, cx)
+            self.split_view(&panes, detail, cx)
         } else {
             layout::page(cx).child(detail)
         };
