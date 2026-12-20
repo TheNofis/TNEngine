@@ -74,7 +74,7 @@ impl SettingsStore {
                     backup.write_all(&bytes)?;
                     backup.as_file().sync_all()?;
                     recovered = Some(backup.into_temp_path().keep().map_err(|e| e.error)?);
-                    self.save(&preferences)?;
+                    self.write(&preferences)?;
                 }
             },
             Err(err) if err.kind() == io::ErrorKind::NotFound => {}
@@ -88,14 +88,24 @@ impl SettingsStore {
     }
 
     /// Проверяет формат назначения и атомарно заменяет документ.
+    /// Повреждённые или более новые документы остаются без изменений.
     pub fn save(&self, prefs: &Preferences) -> io::Result<()> {
         match fs::read(&self.path) {
             Ok(bytes) => {
-                decode(&bytes)?;
+                if decode(&bytes)?.is_none() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "settings document damaged after startup",
+                    ));
+                }
             }
             Err(err) if err.kind() == io::ErrorKind::NotFound => {}
             Err(err) => return Err(err),
         }
+        self.write(prefs)
+    }
+
+    fn write(&self, prefs: &Preferences) -> io::Result<()> {
         let mut preferences = prefs.clone();
         preferences.normalize();
         write_json(
@@ -168,6 +178,23 @@ mod tests {
         assert_eq!(fs::read(result.recovered.unwrap()).unwrap(), [0xff, 1]);
         assert_eq!(result.preferences, prefs);
         assert!(store.load(&prefs).unwrap().recovered.is_none());
+    }
+
+    #[test]
+    fn save_preserves_damage_before_and_after_loading() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(tmp.path());
+        let prefs = Preferences::default();
+        for bytes in [b"broken".as_slice(), br#"{"version":1,"preferences":"#] {
+            fs::write(store.path(), bytes).unwrap();
+            assert_eq!(
+                store.save(&prefs).unwrap_err().kind(),
+                io::ErrorKind::InvalidData
+            );
+            assert_eq!(fs::read(store.path()).unwrap(), bytes);
+            let recovered = store.load(&prefs).unwrap().recovered.unwrap();
+            assert_eq!(fs::read(recovered).unwrap(), bytes);
+        }
     }
 
     #[test]
