@@ -116,7 +116,10 @@ mod native {
 #[cfg(target_os = "linux")]
 mod wayland {
     use super::*;
-    use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
+    use ashpd::{
+        desktop::global_shortcuts::{GlobalShortcuts, NewShortcut},
+        wire::{self, ObjectPath},
+    };
     use futures_util::StreamExt;
 
     // Портал ожидает модификаторы XDG и имя XKB. Запрашиваем выбор у ОС,
@@ -147,6 +150,15 @@ mod wayland {
         Some(result)
     }
 
+    fn matches_session(
+        session: &ObjectPath<'_>,
+        event_session: &ObjectPath<'_>,
+        keys: &[Shortcut],
+        id: &str,
+    ) -> bool {
+        session == event_session && keys.iter().any(|key| key.id == id)
+    }
+
     pub(super) async fn serve(
         keys: Vec<Shortcut>,
         tx: Sender<Message>,
@@ -155,6 +167,10 @@ mod wayland {
         let bus = ashpd::zbus::Connection::session().await?;
         let portal = GlobalShortcuts::with_connection(bus).await?;
         let session = portal.create_session(Default::default()).await?;
+        // ashpd не открывает Session::path наружу, но сериализует сессию как
+        // стандартный путь D-Bus. Сравниваем его целиком, включая токен.
+        let encoded = wire::to_bytes(wire::serialized::Context::new(wire::LE, 0), &session)?;
+        let (path, _) = encoded.deserialize::<ObjectPath<'_>>()?;
         let mut events = portal.receive_activated().await?;
         let closed = session.receive_closed().await?;
         futures_util::pin_mut!(closed);
@@ -181,7 +197,7 @@ mod wayland {
         smol::future::or(
             async {
                 while let Some(event) = events.next().await {
-                    if keys.iter().any(|key| key.id == event.shortcut_id()) {
+                    if matches_session(&path, &event.session_handle(), &keys, event.shortcut_id()) {
                         let _ = tx.try_send(Message::Event(DesktopEvent::Shortcut(
                             event.shortcut_id().to_owned(),
                         )));
@@ -194,6 +210,16 @@ mod wayland {
         )
         .await;
         Ok(Status::Unavailable)
+    }
+
+    #[test]
+    fn requires_both_session_and_shortcut_id() {
+        let session = ObjectPath::try_from("/session/one").unwrap();
+        let other = ObjectPath::try_from("/session/two").unwrap();
+        let keys = [Shortcut::new("show", "Show timer", "Ctrl+Shift+F8")];
+        assert!(matches_session(&session, &session, &keys, "show"));
+        assert!(!matches_session(&session, &other, &keys, "show"));
+        assert!(!matches_session(&session, &session, &keys, "hide"));
     }
 
     #[test]
