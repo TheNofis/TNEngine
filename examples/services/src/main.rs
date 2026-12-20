@@ -1,13 +1,13 @@
 //! Таймер с проверкой полей, отменяемой задачей и системными командами.
 mod system;
+mod view;
 
 use std::{
     convert::Infallible,
     time::{Duration, Instant},
 };
 use tnengine::{
-    components::{form::v_form, progress::ProgressCircle, scroll::ScrollableElement},
-    gpui::{self, Div},
+    gpui::{self, FocusHandle, Task},
     prelude::*,
 };
 
@@ -30,6 +30,9 @@ fn schema() -> Form<Field> {
 struct Timer {
     fields: Entity<FormInputs<Field>>,
     countdown: Entity<Job<(), Infallible>>,
+    deadline: Instant,
+    clock: Option<Task<()>>,
+    action: FocusHandle,
     title: String,
     desktop: Entity<desktop::Desktop>,
     autostart: Entity<desktop::AutostartSetting>,
@@ -39,12 +42,28 @@ struct Timer {
 impl Timer {
     fn new(w: &mut Window, cx: &mut Context<Self>) -> Self {
         let fields = cx.new(|cx| FormInputs::new(schema(), w, cx));
+        let task = fields.read(cx).input(Field::Task).clone();
+        task.update(cx, |input, cx| {
+            input.set_placeholder(tr(cx, "timer-example"), w, cx);
+            input.focus(w, cx);
+        });
+        cx.observe_global_in::<ui::Translations>(w, move |_, w, cx| {
+            task.update(cx, |input, cx| {
+                input.set_placeholder(tr(cx, "timer-example"), w, cx)
+            });
+        })
+        .detach();
         cx.observe(&fields, |_, _, cx| cx.notify()).detach();
-        cx.subscribe_in(&fields, w, |this, _, _: &FormSubmit, _, cx| this.start(cx))
-            .detach();
+        cx.subscribe_in(&fields, w, |this, _, _: &FormSubmit, w, cx| {
+            this.start(w, cx)
+        })
+        .detach();
 
         let countdown = cx.new(|_| Job::default());
         cx.observe(&countdown, |this, job, cx| {
+            if !job.read(cx).is_running() {
+                this.clock = None;
+            }
             if matches!(job.read(cx).state(), JobState::Succeeded(()))
                 && preferences(cx).switches.get("timer.notify") == Some(&true)
             {
@@ -57,6 +76,9 @@ impl Timer {
         Self {
             fields,
             countdown,
+            deadline: Instant::now(),
+            clock: None,
+            action: cx.focus_handle(),
             title: String::new(),
             desktop: Self::connect_desktop(w, cx),
             autostart: cx.new(desktop::AutostartSetting::new),
@@ -64,7 +86,7 @@ impl Timer {
         }
     }
 
-    fn start(&mut self, cx: &mut Context<Self>) {
+    fn start(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.countdown.read(cx).is_running() {
             return;
         }
@@ -73,13 +95,38 @@ impl Timer {
             return;
         };
         self.title = form.value(Field::Task).trim().to_owned();
+        if self
+            .fields
+            .update(cx, |fields, cx| fields.accept(cx))
+            .is_err()
+        {
+            return;
+        }
+        self.action.focus(w, cx);
+        let started = Instant::now();
         let duration = Duration::from_secs(seconds);
+        self.deadline = started + duration;
+        // У длинного таймера между двумя целыми процентами может пройти до 36 с.
+        // Обновляем только представление. Завершением и отменой управляет Job.
+        self.clock = Some(cx.spawn(async move |owner, cx| {
+            for second in 1..seconds {
+                let wait = Duration::from_secs(second).saturating_sub(started.elapsed());
+                if wait.is_zero() {
+                    continue;
+                }
+                cx.background_executor().timer(wait).await;
+                let _ = owner.update(cx, |this, cx| {
+                    if !this.settings {
+                        cx.notify();
+                    }
+                });
+            }
+        }));
         let executor = cx.background_executor().clone();
         self.countdown.update(cx, |job, cx| {
             job.start_async(cx, move |worker| {
                 let executor = executor.clone();
                 async move {
-                    let started = Instant::now();
                     for step in 1..=100 {
                         let deadline = duration * step / 100;
                         let wait = deadline.saturating_sub(started.elapsed());
@@ -92,114 +139,8 @@ impl Timer {
         });
     }
 
-    fn timer(&self, cx: &Context<Self>) -> Div {
-        let t = tokens(cx);
-        let card = ui::card(cx).gap(t.padding);
-        let state = self.countdown.read(cx).state();
-        if let JobState::Running(percent) = state {
-            let percent = percent.unwrap_or_default();
-            return card
-                .items_center()
-                .child(ui::heading(self.title.clone(), cx).max_w_full().truncate())
-                .child(
-                    ProgressCircle::new("elapsed")
-                        .size(px(112.))
-                        .color(t.colors.accent)
-                        .value(f32::from(percent))
-                        .accessibility_label(tr(cx, "timer-elapsed"))
-                        .child(ui::heading(format!("{percent}%"), cx)),
-                )
-                .child(
-                    ui::button("stop", tr(cx, "timer-stop"), cx)
-                        .icon(IconName::Square)
-                        .on_click(cx.listener(|this, _, _, cx| this.stop(cx))),
-                );
-        }
-        let fields = self.fields.read(cx);
-        let form = v_form()
-            .child(fields.field(Field::Task, tr(cx, "timer-task"), cx))
-            .child(fields.field(Field::Seconds, tr(cx, "timer-seconds"), cx));
-        let message = match state {
-            JobState::Succeeded(()) => Some(
-                ui::row(cx)
-                    .min_w_0()
-                    .flex_1()
-                    .text_color(t.colors.success)
-                    .child(Icon::new(IconName::CircleCheck).small())
-                    .child(div().min_w_0().child(tr(cx, "timer-done"))),
-            ),
-            JobState::Cancelled => Some(ui::caption(tr(cx, "timer-cancelled"), cx)),
-            JobState::Panicked => Some(div().text_color(t.colors.danger).child(tr(cx, "tn-error"))),
-            _ => None,
-        };
-        card.child(form).child(
-            ui::row(cx)
-                .flex_wrap()
-                .justify_end()
-                .children(message)
-                .child(
-                    ui::button("start", tr(cx, "timer-start"), cx)
-                        .icon(IconName::Play)
-                        .primary()
-                        .on_click(cx.listener(|this, _, w, cx| {
-                            this.fields.update(cx, |fields, cx| fields.submit(w, cx))
-                        })),
-                ),
-        )
-    }
-
     fn stop(&mut self, cx: &mut Context<Self>) {
         self.countdown.update(cx, Job::cancel);
-    }
-}
-
-impl Render for Timer {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = tokens(cx);
-        let (heading, icon, action) = if self.settings {
-            ("tn-settings", IconName::ArrowLeft, "timer-title")
-        } else {
-            ("timer-title", IconName::Settings, "tn-settings")
-        };
-        let header = ui::row(cx)
-            .child(
-                Icon::new(IconName::Timer)
-                    .size(t.title)
-                    .text_color(t.colors.accent),
-            )
-            .child(ui::title(tr(cx, heading), cx).flex_1())
-            .child(
-                ui::icon_button("navigate", icon, tr(cx, action), cx).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.settings = !this.settings;
-                        cx.notify();
-                    },
-                )),
-            );
-        let body = if self.settings {
-            settings::page(cx, self.autostart.clone())
-        } else {
-            ui::column(cx)
-                .gap(t.padding)
-                .child(self.timer(cx))
-                .child(self.system_controls(cx))
-        };
-        let content = ui::column(cx)
-            .mx_auto()
-            .w_full()
-            .max_w(px(720.))
-            .p(t.padding)
-            .gap(t.padding)
-            .child(header)
-            .child(body);
-        let page = if self.settings { "settings" } else { "timer" };
-        layout::page(cx).child(
-            div()
-                .id(page)
-                .size_full()
-                .child(content)
-                .overflow_y_scrollbar(),
-        )
     }
 }
 
