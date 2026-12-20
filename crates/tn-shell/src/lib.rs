@@ -1,5 +1,7 @@
 //! Оболочка приложения и стандартные компоновки TNEngine.
 mod application;
+#[cfg(feature = "desktop")]
+pub mod desktop;
 pub mod jobs;
 pub mod layout;
 mod runtime;

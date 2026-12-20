@@ -138,6 +138,7 @@ impl Application {
             .with_assets(self.assets)
             .with_quit_mode(self.quit)
             .run(move |cx| {
+                cx.set_app_identity(&session.info.id, &session.info.name);
                 gpui_component::init(cx);
                 gpui_component::set_locale(catalog.language());
                 cx.set_global(Translations(catalog));

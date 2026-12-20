@@ -12,3 +12,6 @@ workspace = true
 tn-core.workspace = true
 tn-ui.workspace = true
 tn-shell.workspace = true
+
+[features]
+desktop = ["tn-shell/desktop"]
