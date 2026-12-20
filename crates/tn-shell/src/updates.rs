@@ -303,15 +303,18 @@ pub fn section(cx: &App) -> Option<Div> {
                         "tn-update-auto-check"
                     },
                 );
-                let toggle = ui::toggle("tn-auto-updates", text.clone(), enabled).on_change(
+                s.child(ui::toggle_row(
+                    "tn-auto-updates",
+                    text,
+                    enabled,
                     |value, w, cx| {
                         update_preferences(w, cx, |p| {
                             p.switches.insert(AUTO.to_owned(), *value);
                         });
                         if *value { check(cx) } else { cancel_check(cx) }
                     },
-                );
-                s.child(ui::setting_row(text, toggle, cx))
+                    cx,
+                ))
             })
             .child(
                 ui::row(cx)

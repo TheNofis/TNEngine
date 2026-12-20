@@ -65,3 +65,6 @@ tn-update-network = Could not fetch the release. Check your connection.
 tn-update-invalid = Check the version and release settings.
 tn-update-busy = The app file changed or is in use. Restart the app.
 tn-update-failed = Could not complete the update.
+tn-autostart = Start at login
+tn-autostart-error = Could not access the startup setting.
+tn-autostart-reload = Check again

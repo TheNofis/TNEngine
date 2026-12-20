@@ -5,11 +5,13 @@
 //! `cx.observe`. Удаление сущности освобождает значок и горячие клавиши.
 //! Обработчик приложения сам решает, когда активировать или закрывать окно.
 mod autostart;
+mod setting;
 mod shortcuts;
 mod tray;
 
 pub use autostart::Autostart;
 pub use gpui::{SystemNotification, SystemNotificationAction, SystemNotificationResponse};
+pub use setting::AutostartSetting;
 pub use shortcuts::Shortcut;
 pub use tray::Tray;
 

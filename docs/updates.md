@@ -25,6 +25,13 @@ mkdir -p "$(dirname "$KEY")"
 
 ## Подключение
 
+Для нового проекта запустите генератор из корня TNEngine. Он впишет только открытый ключ и имя репозитория в `src/app/release.rs`, включит функцию Cargo и возьмёт имя файла из `CARGO_BIN_NAME`.
+
+```sh
+python3 tools/new_app.py ../notes --id com.example.notes \
+    --github example/notes --public-key "$("$PUBLISHER" public-key "$KEY")"
+```
+
 В существующем проекте добавьте `features = ["updates"]` к зависимости `tnengine`. Сохраните открытый ключ в файле `release.pub` рядом с модулем запуска. Вызовите в функции, возвращающей `tnengine::gpui::Result<()>`.
 
 ```rust

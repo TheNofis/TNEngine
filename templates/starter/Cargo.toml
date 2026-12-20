@@ -8,5 +8,10 @@ publish = false
 [dependencies]
 tnengine = { path = "../../crates/tnengine", version = "=0.1.0" }
 
+[features]
+default = []
+desktop = ["tnengine/desktop"]
+updates = ["tnengine/updates"]
+
 [lints.rust]
 unsafe_code = "forbid"
