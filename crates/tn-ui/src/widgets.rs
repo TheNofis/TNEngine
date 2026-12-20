@@ -1,8 +1,11 @@
 //! Готовые элементы возвращают обычные типы GPUI и допускают дальнейшую настройку.
 use crate::{tokens, tr};
-use gpui::{App, Div, ElementId, Entity, FontWeight, SharedString, Window, div, prelude::*, px};
+use gpui::{
+    App, Div, ElementId, Entity, FontWeight, Role, SharedString, Stateful, Window, div, prelude::*,
+    px,
+};
 use gpui_component::{
-    Icon, Sizable, WindowExt,
+    Icon, Selectable, Sizable, WindowExt,
     button::{Button, ButtonVariants},
     input::{Input, InputState},
     notification::Notification,
@@ -103,9 +106,55 @@ pub fn icon_button(
         .tooltip(label)
 }
 
+/// Группа вариантов с общей подписью для экранного диктора.
+///
+/// Для каждого варианта задайте `.selected(...)` и `.on_click(...)`. Можно
+/// смешивать текстовые кнопки и кнопки с иконками. При недостатке места
+/// целые кнопки переходят на следующую строку.
+pub fn choice_group(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    buttons: impl IntoIterator<Item = Button>,
+    cx: &App,
+) -> Stateful<Div> {
+    let t = tokens(cx);
+    let c = t.colors;
+    row(cx)
+        .id(id)
+        .role(Role::Group)
+        .aria_label(label.into())
+        .min_w_0()
+        .max_w_full()
+        .flex_wrap()
+        .bg(c.surface)
+        .rounded(t.panel_radius)
+        .border_1()
+        .border_color(c.border)
+        .gap(px(2.))
+        .p(px(3.))
+        .children(buttons.into_iter().map(|button| {
+            let selected = button.is_selected();
+            button
+                .ghost()
+                .aria_selected(selected)
+                .font_weight(FontWeight::MEDIUM)
+                .border_1()
+                .border_color(c.border.opacity(0.))
+                .when(selected, |s| {
+                    s.bg(c.selected)
+                        .text_color(c.accent)
+                        .border_color(c.selection_outline())
+                })
+        }))
+}
+
 /// Поле с внешним состоянием. Одна сущность на всё время жизни поля.
 pub fn input(state: &Entity<InputState>, cx: &App) -> Input {
-    Input::new(state).h(tokens(cx).control)
+    let t = tokens(cx);
+    Input::new(state)
+        .h(t.control)
+        .min_h(t.control)
+        .border_color(t.input_outline())
 }
 
 /// Поиск с очисткой. Запрос и фильтрация принадлежат экрану.
@@ -132,7 +181,7 @@ pub fn setting_row(label: impl Into<SharedString>, control: impl IntoElement, cx
         .w_full()
         .justify_between()
         .flex_wrap()
-        .py(tokens(cx).gap)
+        .py(tokens(cx).gap * 0.75)
         .child(div().max_w_full().min_w_0().child(label.into()))
         .child(control)
 }
@@ -140,6 +189,38 @@ pub fn setting_row(label: impl Into<SharedString>, control: impl IntoElement, cx
 /// Переключатель, который можно встроить в строку с внешней подписью.
 pub fn toggle(id: impl Into<ElementId>, label: impl Into<SharedString>, checked: bool) -> Switch {
     Switch::new(id).accessibility_label(label).checked(checked)
+}
+
+/// Строка переключателя с кликабельной подписью и одной остановкой Tab.
+///
+/// Переключатель остаётся у правого края при переносе длинного текста.
+/// Владелец состояния применяет новое значение и запрашивает перерисовку.
+pub fn toggle_row(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    checked: bool,
+    on_change: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Div {
+    let id = id.into();
+    let label = label.into();
+    let t = tokens(cx);
+    let on_change = Rc::new(on_change);
+    let on_label = on_change.clone();
+    row(cx)
+        .w_full()
+        .child(
+            row(cx)
+                .id((id.clone(), "label"))
+                .min_h(t.control)
+                .min_w_0()
+                .flex_1()
+                .cursor_pointer()
+                .hover(|s| s.text_color(t.colors.accent))
+                .child(div().min_w_0().child(label.clone()))
+                .on_click(move |_, w, cx| on_label(&!checked, w, cx)),
+        )
+        .child(toggle(id, label, checked).on_change(move |value, w, cx| on_change(value, w, cx)))
 }
 
 /// Состояние пустой выборки или сбоя.

@@ -51,6 +51,14 @@ pub fn accent_color(accent: Accent, dark: bool) -> Hsla {
 }
 
 impl Colors {
+    pub(crate) fn selection_outline(self) -> Hsla {
+        self.selected.blend(self.accent.opacity(0.7))
+    }
+
+    fn switch_track(self) -> Hsla {
+        self.surface.blend(self.text.opacity(0.54))
+    }
+
     /// Вычисляет палитру без создания окна.
     pub fn resolve(theme: Theme, dark: bool) -> Self {
         let [bg, surface, sidebar, ink, muted] = match (theme.palette, dark) {
@@ -118,6 +126,14 @@ pub struct Tokens {
 impl Global for Tokens {}
 
 impl Tokens {
+    // У поля ввода контур должен оставаться видимым и на поверхности,
+    // и на фоне страницы. Тонкие разделители для этого слишком бледные.
+    pub(crate) fn input_outline(self) -> Hsla {
+        let c = self.colors;
+        c.surface
+            .blend(c.text.opacity(if self.dark { 0.37 } else { 0.52 }))
+    }
+
     /// Готовит параметры для окна или предпросмотра.
     pub fn resolve(theme: Theme, dark: bool) -> Self {
         let body = f32::from(theme.font_size.clamp(12, 20));
@@ -223,7 +239,7 @@ pub fn apply_theme(mut theme: Theme, window: &mut Window, cx: &mut App) {
         v.progress_bar = c.accent;
         v.link = c.accent;
         v.tab_active_foreground = c.accent;
-        v.switch = c.surface.blend(c.text.opacity(0.52));
+        v.switch = c.switch_track();
         v.switch_thumb = c.on_accent;
         v.slider_bar = c.accent;
         v.skeleton = c.control;
@@ -266,8 +282,9 @@ mod tests {
                 Accent::Violet,
             ] {
                 for dark in [false, true] {
-                    let c = Colors::resolve(Theme::new().palette(palette).accent(accent), dark);
-                    for bg in [c.background, c.surface, c.sidebar] {
+                    let t = Tokens::resolve(Theme::new().palette(palette).accent(accent), dark);
+                    let c = t.colors;
+                    for bg in [c.background, c.surface, c.sidebar, c.control, c.hover] {
                         for fg in [c.text, c.muted, c.accent, c.success, c.warning, c.danger] {
                             assert!(
                                 contrast(bg, fg) >= 4.5,
@@ -275,6 +292,18 @@ mod tests {
                             );
                         }
                     }
+                    for bg in [c.background, c.surface] {
+                        for outline in [t.input_outline(), c.switch_track(), c.selection_outline()]
+                        {
+                            assert!(
+                                contrast(bg, outline) >= 3.,
+                                "{palette:?}, {accent:?}, {dark}, {bg:?}, {outline:?}"
+                            );
+                        }
+                    }
+                    assert!(contrast(c.switch_track(), c.on_accent) >= 3.);
+                    assert!(contrast(c.selection_outline(), c.selected) >= 3.);
+                    assert!(contrast(c.danger, c.on_accent) >= 4.5);
                     assert!(contrast(c.accent, c.on_accent) >= 4.5);
                     assert!(
                         contrast(c.selected, c.accent) >= 4.5,

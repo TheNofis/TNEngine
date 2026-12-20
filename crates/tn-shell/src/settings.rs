@@ -1,7 +1,7 @@
 //! Разделы настроек можно размещать вместе или по отдельности.
 use crate::{Session, preferences};
 use gpui::{App, Div, SharedString, Window, div, prelude::*, px};
-use gpui_component::{Disableable, Icon, Sizable, button::ButtonVariants};
+use gpui_component::{ActiveTheme, Disableable, Icon, Selectable, Sizable, button::ButtonVariants};
 use gpui_kit_assets::IconName;
 use tn_core::{Accent, Density, Palette, Preferences, ThemeMode};
 use tn_ui::{
@@ -69,17 +69,21 @@ fn choices<T: Clone + PartialEq + 'static>(
     set: fn(&mut Preferences, T),
     cx: &App,
 ) -> Div {
+    let t = tokens(cx);
     let buttons = options
         .into_iter()
         .enumerate()
         .map(|(index, (value, label))| {
-            let selected = current == value;
-            let btn = ui::button((id, index), label, cx)
-                .aria_selected(selected)
-                .on_click(move |_, w, cx| update_preferences(w, cx, |p| set(p, value.clone())));
-            if selected { btn.primary() } else { btn }
+            ui::button((id, index), label, cx)
+                .px(px(4.))
+                .min_w(t.control * 2.)
+                .flex_grow(1.)
+                .selected(current == value)
+                .on_click(move |_, w, cx| update_preferences(w, cx, |p| set(p, value.clone())))
         });
-    ui::setting_row(tr(cx, id), ui::row(cx).flex_wrap().children(buttons), cx)
+    let label = tr(cx, id);
+    let group = ui::choice_group(id, label.clone(), buttons, cx).w(t.body * 21.);
+    ui::setting_row(label, group, cx)
 }
 
 /// Выбор яркости с реакцией на изменения системной темы.
@@ -191,6 +195,7 @@ pub fn language_picker(cx: &App) -> Div {
 
 /// Все параметры внешнего вида в одной группе.
 pub fn appearance(cx: &App) -> Div {
+    let t = tokens(cx);
     let current = preferences(cx).theme;
     let density = choices(
         "tn-density",
@@ -204,6 +209,12 @@ pub fn appearance(cx: &App) -> Div {
         cx,
     );
     let font = ui::row(cx)
+        .gap_0()
+        .p(px(3.))
+        .rounded(t.panel_radius)
+        .bg(t.colors.surface)
+        .border_1()
+        .border_color(t.colors.border)
         .child(
             ui::icon_button("tn-smaller", IconName::Minus, tr(cx, "tn-smaller"), cx)
                 .disabled(current.font_size <= 12)
@@ -211,42 +222,53 @@ pub fn appearance(cx: &App) -> Div {
         )
         .child(
             div()
-                .w(px(32.))
+                .w(t.body * 4.)
                 .text_center()
-                .child(current.font_size.to_string()),
+                .font_family(cx.theme().mono_font_family.clone())
+                .child(format!("{} px", current.font_size)),
         )
         .child(
             ui::icon_button("tn-larger", IconName::Plus, tr(cx, "tn-larger"), cx)
                 .disabled(current.font_size >= 20)
                 .on_click(|_, w, cx| update_preferences(w, cx, |p| p.theme.font_size += 1)),
         );
-    let animations = ui::toggle("tn-animations", tr(cx, "tn-animations"), current.animations)
-        .on_change(|value, w, cx| update_preferences(w, cx, |p| p.theme.animations = *value));
+    let animations = ui::toggle_row(
+        "tn-animations",
+        tr(cx, "tn-animations"),
+        current.animations,
+        |value, w, cx| update_preferences(w, cx, |p| p.theme.animations = *value),
+        cx,
+    );
     ui::column(cx)
         .gap_0()
         .child(ui::heading(tr(cx, "tn-appearance"), cx))
         .child(mode_picker(cx))
         .child(palette_picker(cx))
         .child(accent_picker(cx))
+        .child(ui::divider(cx))
         .child(density)
         .child(ui::setting_row(tr(cx, "tn-text-size"), font, cx))
-        .child(ui::setting_row(tr(cx, "tn-animations"), animations, cx))
+        .child(animations)
 }
 
 /// Прикладной переключатель с автоматическим сохранением. По умолчанию выключен.
 pub fn switch_row(key: &'static str, label: impl Into<SharedString>, cx: &App) -> Div {
-    let label = label.into();
     let checked = preferences(cx)
         .switches
         .get(key)
         .copied()
         .unwrap_or_default();
-    let switch = ui::toggle(key, label.clone(), checked).on_change(move |value, w, cx| {
-        update_preferences(w, cx, |p| {
-            p.switches.insert(key.to_owned(), *value);
-        })
-    });
-    ui::setting_row(label, switch, cx)
+    ui::toggle_row(
+        key,
+        label,
+        checked,
+        move |value, w, cx| {
+            update_preferences(w, cx, |p| {
+                p.switches.insert(key.to_owned(), *value);
+            })
+        },
+        cx,
+    )
 }
 
 /// Содержимое страницы. Передайте собственные группы через `extra`.
@@ -256,17 +278,29 @@ pub fn page(cx: &App, extra: impl IntoElement) -> Div {
     let info = &session.info;
     let t = tokens(cx);
     let about = ui::column(cx)
+        .max_w_full()
+        .gap_0()
         .child(ui::heading(tr(cx, "tn-about"), cx))
-        .child(format!("{} {}", info.name, info.version))
-        .child(ui::caption(
-            format!("TNEngine {}", env!("CARGO_PKG_VERSION")),
-            cx,
-        ));
+        .child(
+            ui::row(cx)
+                .flex_wrap()
+                .gap_y_0()
+                .child(
+                    div()
+                        .max_w_full()
+                        .truncate()
+                        .child(format!("{} {}", info.name, info.version)),
+                )
+                .child(ui::caption(
+                    format!("TNEngine {}", env!("CARGO_PKG_VERSION")),
+                    cx,
+                )),
+        );
     let reset = ui::button("tn-reset", tr(cx, "tn-reset"), cx)
+        .icon(IconName::RotateCcw)
         .on_click(|_, w, cx| ui::confirm(tr(cx, "tn-reset-question"), w, cx, reset_preferences));
     ui::column(cx)
         .w_full()
-        .gap(t.padding)
         .when_some(session.notice, |s, key| {
             s.child(div().text_color(t.colors.warning).child(tr(cx, key)))
         })

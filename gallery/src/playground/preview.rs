@@ -1,4 +1,4 @@
-use super::{Example, HEIGHT, Playground, Style, field_text, option, stage_header};
+use super::{Example, HEIGHT, Playground, Style, field_text, stage_header};
 use std::sync::Arc;
 use tnengine::{
     components::{
@@ -91,42 +91,41 @@ impl Playground {
         cx: &Context<Self>,
     ) -> Div {
         let t = tokens(cx);
-        let controls = ui::row(cx)
-            .id("preview-width")
-            .role(Role::Group)
-            .aria_label(tr(cx, "gallery-preview-width"))
-            .gap(px(4.))
-            .when(can_narrow, |s| {
-                s.children(
-                    [
-                        (false, IconName::Monitor, "gallery-wide"),
-                        (true, IconName::Smartphone, "gallery-narrow"),
-                    ]
-                    .map(|(narrow, icon, key)| {
-                        option(
-                            ui::icon_button(key, icon, tr(cx, key), cx),
-                            self.narrow == narrow,
-                            cx,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.narrow = narrow;
-                            cx.notify();
-                        }))
-                    }),
-                )
-            })
-            .when(!can_narrow, |s| {
-                s.child(
-                    Icon::new(IconName::MoveHorizontal)
-                        .size(t.body)
-                        .text_color(t.colors.muted),
-                )
-            })
-            .child(
-                ui::caption(format!("{:.0} px", frame.as_f32()), cx)
-                    .pl(t.gap)
-                    .font_family(cx.theme().mono_font_family.clone()),
-            );
+        let buttons = [
+            (false, IconName::Monitor, "gallery-wide"),
+            (true, IconName::Smartphone, "gallery-narrow"),
+        ]
+        .into_iter()
+        .filter(|_| can_narrow)
+        .map(|(narrow, icon, key)| {
+            ui::icon_button(key, icon, tr(cx, key), cx)
+                .selected(self.narrow == narrow)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.narrow = narrow;
+                    cx.notify();
+                }))
+        });
+        let controls = ui::choice_group(
+            "preview-width",
+            tr(cx, "gallery-preview-width"),
+            buttons,
+            cx,
+        )
+        .border_0()
+        .p_0()
+        .gap(px(4.))
+        .when(!can_narrow, |s| {
+            s.child(
+                Icon::new(IconName::MoveHorizontal)
+                    .size(t.body)
+                    .text_color(t.colors.muted),
+            )
+        })
+        .child(
+            ui::caption(format!("{:.0} px", frame.as_f32()), cx)
+                .pl(t.gap)
+                .font_family(cx.theme().mono_font_family.clone()),
+        );
         let grid = ui::icon_button(
             "preview-grid",
             IconName::Grid3x3,

@@ -1,11 +1,11 @@
 //! Панель редактирования выбранного примера.
-use super::{Example, Playground, Style, option, stage_header};
+use super::{Example, Playground, Style, stage_header};
 use tnengine::{
     components::{
         ActiveTheme,
         slider::{Slider, SliderState},
     },
-    gpui::{Div, FontWeight, Role},
+    gpui::{Div, FontWeight},
     prelude::*,
 };
 
@@ -196,24 +196,19 @@ fn choice<T: Copy + PartialEq + 'static>(
     cx: &Context<Playground>,
 ) -> Div {
     let t = tokens(cx);
-    let choices = ui::row(cx)
-        .id(label)
-        .role(Role::Group)
-        .aria_label(tr(cx, label))
-        .bg(t.colors.background)
-        .rounded(t.panel_radius)
-        .p(px(3.))
-        .flex_wrap()
-        .gap(px(2.))
-        .children(variants.iter().map(|&(value, key)| {
-            option(ui::button(key, tr(cx, key), cx), value == current, cx)
-                .px(px(5.))
-                .flex_grow(1.)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    change(this, value);
-                    cx.notify();
-                }))
-        }));
+    let buttons = variants.iter().map(|&(value, key)| {
+        ui::button(key, tr(cx, key), cx)
+            .selected(value == current)
+            .px(px(5.))
+            .flex_grow(1.)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                change(this, value);
+                cx.notify();
+            }))
+    });
+    let choices = ui::choice_group(label, tr(cx, label), buttons, cx)
+        .border_0()
+        .bg(t.colors.background);
     ui::field(tr(cx, label), choices, cx)
 }
 
@@ -223,27 +218,14 @@ fn toggle(
     change: fn(&mut Playground, bool),
     cx: &Context<Playground>,
 ) -> Div {
-    let label = tr(cx, key);
-    let control = ui::toggle(key, label.clone(), checked).on_change(cx.listener(
-        move |this, value, _, cx| {
+    ui::toggle_row(
+        key,
+        tr(cx, key),
+        checked,
+        cx.listener(move |this, value, _, cx| {
             change(this, *value);
             cx.notify();
-        },
-    ));
-    ui::row(cx)
-        .justify_between()
-        .child(
-            ui::row(cx)
-                .id((key, 0usize))
-                .min_h(tokens(cx).control)
-                .min_w_0()
-                .flex_1()
-                .cursor_pointer()
-                .child(div().min_w_0().child(label))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    change(this, !checked);
-                    cx.notify();
-                })),
-        )
-        .child(control)
+        }),
+        cx,
+    )
 }

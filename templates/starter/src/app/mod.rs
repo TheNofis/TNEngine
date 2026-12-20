@@ -5,6 +5,7 @@ pub fn run() -> gpui::Result<()> {
     Application::new(env!("CARGO_PKG_NAME"))
         .id("com.thenofis.tn-starter")
         .version(env!("CARGO_PKG_VERSION"))
+        .min_size(375., 360.)
         .theme(Theme::new().palette(Palette::Slate).accent(Accent::Blue))
         .locale("en", include_str!("../../locales/en.ftl"))
         .locale("ru", include_str!("../../locales/ru.ftl"))
@@ -33,7 +34,14 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = tokens(cx);
         let compact = w.viewport_size().width < px(810.);
+        let rail = if compact {
+            (t.control + px(18.)).max(px(60.))
+        } else {
+            px(210.)
+        };
+        let inset = if compact { px(12.) } else { t.padding };
         let mut menu = layout::sidebar(cx).when(compact, |s| s.items_center().px_2());
         for (page, icon, key) in [
             (Page::Counter, IconName::Plus, "app-counter"),
@@ -42,8 +50,12 @@ impl Render for Workspace {
             let selected = self.page == page;
             let button = if compact {
                 ui::icon_button(key, icon, tr(cx, key), cx)
+                    .size(t.control.max(px(38.)))
+                    .selected(selected)
                     .aria_selected(selected)
-                    .when(selected, |s| s.bg(tokens(cx).colors.selected))
+                    .when(selected, |s| {
+                        s.bg(t.colors.selected).text_color(t.colors.accent)
+                    })
             } else {
                 layout::nav_item(key, icon, tr(cx, key), selected, cx)
             };
@@ -58,7 +70,10 @@ impl Render for Workspace {
             Page::Settings => {
                 let extra = settings::switch_row("counter.step", tr(cx, "app-step"), cx);
                 let body = ui::column(cx)
-                    .p(tokens(cx).padding)
+                    .p(inset)
+                    .w_full()
+                    .max_w(px(960.))
+                    .mx_auto()
                     .child(ui::title(tr(cx, "tn-settings"), cx))
                     .child(settings::page(cx, extra));
                 div()
@@ -69,6 +84,6 @@ impl Render for Workspace {
                     .into_any_element()
             }
         };
-        layout::split(if compact { px(72.) } else { px(210.) }, menu, content, cx)
+        layout::split(rail, menu, content, cx)
     }
 }

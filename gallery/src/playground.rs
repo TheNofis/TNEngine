@@ -5,11 +5,8 @@ mod preview;
 use super::{Layout, appearance};
 use std::sync::Arc;
 use tnengine::{
-    components::{
-        button::Button,
-        slider::{SliderEvent, SliderState},
-    },
-    gpui::{Div, FocusHandle, FontWeight, Image, ScrollAnchor, ScrollHandle, SharedString},
+    components::slider::{SliderEvent, SliderState},
+    gpui::{Div, FocusHandle, Image, ScrollAnchor, ScrollHandle, SharedString},
     prelude::*,
 };
 
@@ -180,28 +177,17 @@ impl Playground {
     fn header(&self, layout: Layout, cx: &mut Context<Self>) -> Div {
         let t = tokens(cx);
         let show_icons = layout.content >= t.body * 29.;
-        let tabs = ui::row(cx)
-            .id("examples")
-            .role(tnengine::gpui::Role::Group)
-            .aria_label(tr(cx, "gallery-samples"))
-            .bg(t.colors.surface)
-            .rounded(t.panel_radius)
-            .border_1()
-            .border_color(t.colors.border)
-            .gap(px(2.))
-            .p(px(3.))
-            .max_w_full()
-            .when(layout.short_header, |s| s.w_full())
-            .flex_wrap()
-            .children(Example::ALL.map(|example| {
-                let (icon, key) = example.info();
-                let active = self.example == example;
-                option(ui::button(key, tr(cx, key), cx), active, cx)
-                    .px(if show_icons { t.padding } else { px(3.) })
-                    .when(layout.short_header, |s| s.flex_grow(1.))
-                    .when(show_icons, |s| s.icon(icon))
-                    .on_click(cx.listener(move |this, _, _, cx| this.select(example, cx)))
-            }));
+        let buttons = Example::ALL.map(|example| {
+            let (icon, key) = example.info();
+            ui::button(key, tr(cx, key), cx)
+                .selected(self.example == example)
+                .px(if show_icons { t.padding } else { px(3.) })
+                .when(layout.short_header, |s| s.flex_grow(1.))
+                .when(show_icons, |s| s.icon(icon))
+                .on_click(cx.listener(move |this, _, _, cx| this.select(example, cx)))
+        });
+        let tabs = ui::choice_group("examples", tr(cx, "gallery-samples"), buttons, cx)
+            .when(layout.short_header, |s| s.w_full());
         ui::row(cx)
             .w_full()
             .flex_wrap()
@@ -255,23 +241,6 @@ impl Render for Playground {
             .child(stage)
             .child(appearance::theme(width, cx))
     }
-}
-
-/// Все переключатели режима сохраняют размеры при смене выбора.
-fn option(button: Button, selected: bool, cx: &App) -> Button {
-    let c = tokens(cx).colors;
-    button
-        .ghost()
-        .selected(selected)
-        .aria_selected(selected)
-        .font_weight(FontWeight::MEDIUM)
-        .border_1()
-        .border_color(c.border.opacity(0.))
-        .when(selected, |s| {
-            s.bg(c.selected)
-                .text_color(c.accent)
-                .border_color(c.accent.opacity(0.45))
-        })
 }
 
 fn stage_header(cx: &App) -> Div {
