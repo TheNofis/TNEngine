@@ -12,7 +12,6 @@ publish = false
 tn-core = { path = "crates/tn-core" }
 tn-ui = { path = "crates/tn-ui" }
 tn-shell = { path = "crates/tn-shell" }
-tnengine = { path = "crates/tnengine" }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", default-features = false, features = ["wayland", "x11", "font-kit"] }
 gpui-component = "=1.0.0"
