@@ -5,8 +5,11 @@ mod preview;
 use super::{Layout, appearance};
 use std::sync::Arc;
 use tnengine::{
-    components::slider::{SliderEvent, SliderState},
-    gpui::{Div, Image, SharedString},
+    components::{
+        button::Button,
+        slider::{SliderEvent, SliderState},
+    },
+    gpui::{Div, FocusHandle, FontWeight, Image, ScrollAnchor, ScrollHandle, SharedString},
     prelude::*,
 };
 
@@ -37,7 +40,7 @@ enum Style {
     Ghost,
 }
 
-#[derive(Default)]
+#[derive(Default, PartialEq, Eq)]
 struct ButtonOptions {
     style: Style,
     hide_icon: bool,
@@ -47,6 +50,12 @@ struct ButtonOptions {
 
 pub(super) struct Playground {
     example: Example,
+    scroll: ScrollHandle,
+    inspector_anchor: ScrollAnchor,
+    to_inspector: FocusHandle,
+    to_preview: FocusHandle,
+    narrow: bool,
+    grid: bool,
     title: Entity<InputState>,
     height: Entity<SliderState>,
     show_size: bool,
@@ -59,11 +68,11 @@ pub(super) struct Playground {
     percent: bool,
 }
 
-const HEIGHT: f32 = 152.;
+const HEIGHT: f32 = 172.;
 const PROGRESS: f32 = 65.;
 
 impl Playground {
-    pub(super) fn new(w: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(super) fn new(scroll: ScrollHandle, w: &mut Window, cx: &mut Context<Self>) -> Self {
         let title = cx.new(|cx| InputState::new(w, cx).placeholder(tr(cx, "gallery-lake")));
         let label = cx.new(|cx| InputState::new(w, cx).placeholder(tr(cx, "gallery-save")));
         for input in [&title, &label] {
@@ -98,6 +107,12 @@ impl Playground {
         .detach();
         Self {
             example: Example::Card,
+            inspector_anchor: ScrollAnchor::for_handle(scroll.clone()),
+            scroll,
+            to_inspector: cx.focus_handle(),
+            to_preview: cx.focus_handle(),
+            narrow: false,
+            grid: true,
             title,
             height,
             show_size: true,
@@ -118,6 +133,23 @@ impl Playground {
     pub(super) fn select(&mut self, example: Example, cx: &mut Context<Self>) {
         self.example = example;
         cx.notify();
+    }
+
+    fn modified(&self, cx: &App) -> bool {
+        match self.example {
+            Example::Card => {
+                !self.title.read(cx).value().is_empty()
+                    || self.height.read(cx).value().start() != HEIGHT
+                    || !self.show_size
+                    || !self.copy_icon
+            }
+            Example::Button => {
+                !self.label.read(cx).value().is_empty() || self.button != ButtonOptions::default()
+            }
+            Example::Progress => {
+                self.progress.read(cx).value().start() != PROGRESS || self.circle || !self.percent
+            }
+        }
     }
 
     fn reset(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -149,24 +181,25 @@ impl Playground {
         let t = tokens(cx);
         let show_icons = layout.content >= t.body * 29.;
         let tabs = ui::row(cx)
+            .id("examples")
+            .role(tnengine::gpui::Role::Group)
+            .aria_label(tr(cx, "gallery-samples"))
             .bg(t.colors.surface)
             .rounded(t.panel_radius)
+            .border_1()
+            .border_color(t.colors.border)
             .gap(px(2.))
-            .p(px(4.))
+            .p(px(3.))
             .max_w_full()
+            .when(layout.short_header, |s| s.w_full())
             .flex_wrap()
             .children(Example::ALL.map(|example| {
                 let (icon, key) = example.info();
                 let active = self.example == example;
-                ui::button(key, tr(cx, key), cx)
-                    .ghost()
-                    .selected(active)
-                    .aria_selected(active)
-                    .px(if show_icons { px(12.) } else { px(6.) })
+                option(ui::button(key, tr(cx, key), cx), active, cx)
+                    .px(if show_icons { t.padding } else { px(3.) })
+                    .when(layout.short_header, |s| s.flex_grow(1.))
                     .when(show_icons, |s| s.icon(icon))
-                    .when(active, |s| {
-                        s.bg(t.colors.selected).text_color(t.colors.accent)
-                    })
                     .on_click(cx.listener(move |this, _, _, cx| this.select(example, cx)))
             }));
         ui::row(cx)
@@ -186,13 +219,13 @@ impl Render for Playground {
         let layout = Layout::new(w.viewport_size().width, t);
         let width = layout.content;
         let side_by_side = layout.inspector.is_some();
-        let available = width - layout.inspector.unwrap_or_default();
+        let available = width - layout.inspector.unwrap_or_default() - px(2.);
         let preview = self
-            .preview(available, cx)
+            .preview(available, side_by_side, cx)
             .when(side_by_side, |s| s.flex_1())
             .when(!side_by_side, |s| s.w_full());
         let properties = self
-            .properties(cx)
+            .properties(side_by_side, cx)
             .border_color(t.colors.border)
             .when_some(layout.inspector, |s, inspector| {
                 s.w(inspector).border_l_1().flex_shrink_0()
@@ -209,7 +242,11 @@ impl Render for Playground {
             .overflow_hidden()
             .when(!side_by_side, |s| s.flex_col())
             .child(preview)
-            .child(properties);
+            .child(
+                properties
+                    .id("inspector")
+                    .anchor_scroll(Some(self.inspector_anchor.clone())),
+            );
         ui::column(cx)
             .w_full()
             .min_w_0()
@@ -218,6 +255,35 @@ impl Render for Playground {
             .child(stage)
             .child(appearance::theme(width, cx))
     }
+}
+
+/// Все переключатели режима сохраняют размеры при смене выбора.
+fn option(button: Button, selected: bool, cx: &App) -> Button {
+    let c = tokens(cx).colors;
+    button
+        .ghost()
+        .selected(selected)
+        .aria_selected(selected)
+        .font_weight(FontWeight::MEDIUM)
+        .border_1()
+        .border_color(c.border.opacity(0.))
+        .when(selected, |s| {
+            s.bg(c.selected)
+                .text_color(c.accent)
+                .border_color(c.accent.opacity(0.45))
+        })
+}
+
+fn stage_header(cx: &App) -> Div {
+    let t = tokens(cx);
+    ui::row(cx)
+        .h(t.control + t.gap * 2.)
+        .px(t.padding)
+        .flex_shrink_0()
+        .justify_between()
+        .bg(t.colors.surface)
+        .border_b_1()
+        .border_color(t.colors.border)
 }
 
 fn field_text(field: &Entity<InputState>, fallback: &str, cx: &App) -> SharedString {

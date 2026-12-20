@@ -119,11 +119,13 @@ impl Gallery {
             }
         })
         .detach();
+        let scroll = ScrollHandle::default();
+        let playground = cx.new(|cx| Playground::new(scroll.clone(), w, cx));
         Self {
             focus,
-            scroll: ScrollHandle::default(),
+            scroll,
             page: Page::Playground,
-            playground: cx.new(|cx| Playground::new(w, cx)),
+            playground,
             search,
             name,
             feedback: ui::State::Empty,

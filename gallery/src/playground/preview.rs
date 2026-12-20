@@ -1,8 +1,11 @@
-use super::{Example, Playground, Style, field_text};
+use super::{Example, HEIGHT, Playground, Style, field_text, option, stage_header};
 use crate::samples::hex;
 use std::sync::Arc;
 use tnengine::{
-    components::progress::{Progress, ProgressCircle},
+    components::{
+        ActiveTheme,
+        progress::{Progress, ProgressCircle},
+    },
     gpui::{
         Bounds, ClipboardItem, Div, Hsla, Image, ImageFormat, ObjectFit, Pixels, Role, StyledImage,
         canvas, fill, img, point, size,
@@ -11,6 +14,8 @@ use tnengine::{
 };
 
 const LAKE: &str = include_str!("../../assets/lake.svg");
+const NARROW: Pixels = px(280.);
+const FULL: Pixels = px(416.);
 
 /// Для карточки достаточно одного прозрачного слоя. Небо и вода пропускают
 /// цвет подложки, поэтому при смене акцента GPUI не декодирует SVG заново.
@@ -27,46 +32,134 @@ fn exported_svg(tint: Hsla) -> String {
     LAKE.replace("currentColor", &hex(tint))
 }
 
+/// Фактическая ширина области образца без внутренних отступов холста.
+fn frame_width(available: Pixels, narrow: bool, t: ui::Tokens) -> Pixels {
+    let limit = if narrow { NARROW } else { FULL };
+    (available - t.padding * 2.).floor().clamp(px(0.), limit)
+}
+
 impl Playground {
-    pub(super) fn preview(&self, width: Pixels, cx: &mut Context<Self>) -> Div {
+    pub(super) fn preview(&self, width: Pixels, side_by_side: bool, cx: &mut Context<Self>) -> Div {
         let t = tokens(cx);
-        let inset = ((width - px(352.)) / 2.).clamp(px(12.), px(32.));
+        let frame = frame_width(width, self.narrow, t);
+        let can_narrow = frame_width(width, false, t) > NARROW;
+        let toolbar = self.preview_controls(frame, can_narrow, side_by_side, cx);
         let content = match self.example {
-            Example::Card => self.card(width - inset * 2., cx),
+            Example::Card => self.card(frame, cx),
             Example::Button => self.button(cx),
             Example::Progress => self.indicator(cx),
         };
-        let dots = t.colors.muted.opacity(0.27);
-        let grid = canvas(
-            |_, _, _| (),
-            move |bounds, _, w, _| {
-                let step = px(16.);
-                let mut y = bounds.top() + step / 2.;
-                while y < bounds.bottom() {
-                    let mut x = bounds.left() + step / 2.;
-                    while x < bounds.right() {
-                        w.paint_quad(fill(Bounds::new(point(x, y), size(px(1.5), px(1.5))), dots));
-                        x += step;
-                    }
-                    y += step;
-                }
-            },
-        )
-        .absolute()
-        .inset_0()
-        .size_full();
-        div()
+        // Резервируем место для двух строк подписи и кнопки в узкой карточке.
+        // При смене образца панель оформления остаётся на месте.
+        let min_height = if side_by_side {
+            px(HEIGHT) + (t.heading + t.caption) * 1.5 + t.padding * 4. + t.control + t.gap + px(4.)
+        } else {
+            px(144.) + t.padding * 2.
+        };
+        let surface = div()
             .flex()
             .relative()
             .min_w_0()
-            .min_h(if width < px(390.) { px(236.) } else { px(312.) })
-            .px(inset)
-            .py(inset.max(px(20.)))
+            .min_h(min_height)
+            .flex_grow(1.)
+            .flex_shrink_0()
+            .py(t.padding)
             .items_center()
             .justify_center()
             .bg(t.colors.sidebar)
-            .child(grid)
-            .child(content)
+            .when(self.grid, |s| {
+                s.child(dot_grid(t.colors.muted.opacity(0.32)))
+            })
+            .child(
+                ui::row(cx)
+                    .justify_center()
+                    .w(frame)
+                    .min_w_0()
+                    .child(content),
+            );
+        ui::column(cx)
+            .min_w_0()
+            .gap_0()
+            .child(toolbar)
+            .child(surface)
+    }
+
+    fn preview_controls(
+        &self,
+        frame: Pixels,
+        can_narrow: bool,
+        side_by_side: bool,
+        cx: &Context<Self>,
+    ) -> Div {
+        let t = tokens(cx);
+        let controls = ui::row(cx)
+            .id("preview-width")
+            .role(Role::Group)
+            .aria_label(tr(cx, "gallery-preview-width"))
+            .gap(px(4.))
+            .when(can_narrow, |s| {
+                s.children(
+                    [
+                        (false, IconName::Monitor, "gallery-wide"),
+                        (true, IconName::Smartphone, "gallery-narrow"),
+                    ]
+                    .map(|(narrow, icon, key)| {
+                        option(
+                            ui::icon_button(key, icon, tr(cx, key), cx),
+                            self.narrow == narrow,
+                            cx,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.narrow = narrow;
+                            cx.notify();
+                        }))
+                    }),
+                )
+            })
+            .when(!can_narrow, |s| {
+                s.child(
+                    Icon::new(IconName::MoveHorizontal)
+                        .size(t.body)
+                        .text_color(t.colors.muted),
+                )
+            })
+            .child(
+                ui::caption(format!("{:.0} px", frame.as_f32()), cx)
+                    .pl(t.gap)
+                    .font_family(cx.theme().mono_font_family.clone()),
+            );
+        let grid = ui::icon_button(
+            "preview-grid",
+            IconName::Grid3x3,
+            tr(cx, "gallery-grid"),
+            cx,
+        )
+        .selected(self.grid)
+        .toggled(self.grid)
+        .when(self.grid, |s| {
+            s.bg(t.colors.selected).text_color(t.colors.accent)
+        })
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.grid = !this.grid;
+            cx.notify();
+        }));
+        let actions = ui::row(cx).gap_1().child(grid).when(!side_by_side, |s| {
+            s.child(
+                ui::icon_button(
+                    "to-inspector",
+                    IconName::ArrowDown,
+                    tr(cx, "gallery-to-properties"),
+                    cx,
+                )
+                .track_focus(&self.to_inspector)
+                .on_click(cx.listener(|this, _, w, cx| {
+                    this.to_preview.focus(w, cx);
+                    this.inspector_anchor.scroll_to(w, cx);
+                    w.on_next_frame(|w, _| w.refresh());
+                })),
+            )
+        });
+        stage_header(cx).px(t.gap).child(controls).child(actions)
     }
 
     fn card(&self, width: Pixels, cx: &App) -> Div {
@@ -86,6 +179,7 @@ impl Playground {
             .bg(tint)
             .rounded_t(t.panel_radius);
         let details = ui::column(cx)
+            .line_height(tnengine::gpui::relative(1.5))
             .gap(px(2.))
             .min_w_0()
             .flex_1()
@@ -100,7 +194,7 @@ impl Playground {
                 cx.write_to_clipboard(ClipboardItem::new_string(exported_svg(tint)));
                 ui::notify(tr(cx, "gallery-copied-svg"), w, cx);
             });
-        let two_rows = width.min(px(388.)) < t.body * 21.;
+        let two_rows = width < (t.body * 21.).max(px(312.));
         let summary = ui::row(cx)
             .p(t.padding)
             .justify_between()
@@ -111,7 +205,6 @@ impl Playground {
             .gap_0()
             .p_0()
             .w_full()
-            .max_w(px(388.))
             .min_w_0()
             .overflow_hidden()
             .shadow_md()
@@ -156,11 +249,7 @@ impl Playground {
         let value = self.progress.read(cx).value().start();
         let label = tr(cx, "gallery-demo-progress");
         let text = ui::heading(format!("{value:.0}%"), cx);
-        let demo = ui::column(cx)
-            .items_center()
-            .w_full()
-            .max_w(px(320.))
-            .gap(t.padding);
+        let demo = ui::column(cx).items_center().w_full().gap(t.padding);
         if self.circle {
             demo.child(
                 ProgressCircle::new("circle-demo")
@@ -183,9 +272,60 @@ impl Playground {
     }
 }
 
+fn dot_grid(color: Hsla) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, w, _| {
+            let step = px(16.);
+            let mut y = bounds.top() + step / 2.;
+            while y < bounds.bottom() {
+                let mut x = bounds.left() + step / 2.;
+                while x < bounds.right() {
+                    w.paint_quad(fill(
+                        Bounds::new(point(x, y), size(px(1.5), px(1.5))),
+                        color,
+                    ));
+                    x += step;
+                }
+                y += step;
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+    .size_full()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Layout;
+
+    #[test]
+    fn preview_fits_the_canvas_in_both_modes() {
+        for density in [Density::Compact, Density::Normal, Density::Comfortable] {
+            for font_size in 12..=20 {
+                let t = ui::Tokens::resolve(
+                    Theme {
+                        density,
+                        font_size,
+                        ..Theme::default()
+                    },
+                    true,
+                );
+                for width in 375..=1920 {
+                    let layout = Layout::new(px(width as f32), t);
+                    let space = layout.content - layout.inspector.unwrap_or_default() - px(2.);
+                    let full = frame_width(space, false, t);
+                    let narrow = frame_width(space, true, t);
+                    assert!(full + t.padding * 2. <= space);
+                    assert!(full <= FULL);
+                    assert_eq!(narrow, full.min(NARROW));
+                    assert!(narrow >= px(240.));
+                }
+            }
+        }
+    }
 
     #[test]
     fn preview_tints_only_the_background() {
