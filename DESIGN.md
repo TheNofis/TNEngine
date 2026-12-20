@@ -1,6 +1,6 @@
 ---
 name: TNEngine
-description: Shared native desktop design system for TheNofis Rust and GPUI applications.
+description: Общая дизайн-система настольных приложений TheNofis на Rust и GPUI.
 colors:
   graphite-background: "#17181B"
   graphite-surface: "#202126"
@@ -11,6 +11,12 @@ colors:
   slate-surface: "#222C36"
   midnight-background: "#101629"
   warm-background: "#211E1A"
+  graphite-background-light: "#F8F8FA"
+  graphite-surface-light: "#FFFFFF"
+  graphite-sidebar-light: "#EEEEF1"
+  graphite-text-light: "#1C1C23"
+  graphite-muted-light: "#585965"
+  teal-accent-light: "#00625C"
   teal-accent-dark: "#68DDC6"
   blue-accent-dark: "#8DB6FF"
   amber-accent-dark: "#FFC267"
@@ -47,12 +53,12 @@ components:
     backgroundColor: "{colors.teal-accent-dark}"
     textColor: "#10141B"
     rounded: "{rounded.control}"
-    height: "35px"
+    height: "34px"
   button-danger:
     backgroundColor: "{colors.danger-dark}"
     textColor: "#10141B"
     rounded: "{rounded.control}"
-    height: "35px"
+    height: "34px"
   panel:
     backgroundColor: "{colors.graphite-surface}"
     rounded: "{rounded.panel}"
@@ -60,58 +66,71 @@ components:
   sidebar:
     backgroundColor: "{colors.graphite-sidebar}"
   selected-navigation:
-    backgroundColor: "#273A3A"
+    backgroundColor: "#233635"
     textColor: "{colors.teal-accent-dark}"
     rounded: "{rounded.control}"
 ---
 
-## Overview
+# Интерфейс TNEngine
 
-**Creative North Star: “The Working Palette.”** TNEngine is a practical visual system for tools that users operate for long sessions. The interface stays quiet enough for the task while color, spacing, and state remain legible at a glance. Each application chooses a starting palette and accent without changing the shared vocabulary.
+Галерея открывается в конструкторе. Образец занимает основную часть окна, справа расположены свойства, ниже — палитры и акценты. Все изменения видны на работающем компоненте. Оформление сохраняется между запусками, свойства образцов живут в окне.
 
-**Key Characteristics:**
+В начале документа приведены значения для галереи с тёмной палитрой Graphite, бирюзовым акцентом и обычной плотностью. В коде получайте актуальные значения из `tokens(cx)`. За вычисления отвечает [тема TNEngine](crates/tn-ui/src/theme.rs). Приложение может задать собственные начальные параметры при создании `Application`.
 
-- Semantic colors carry action, selection, focus, success, warning, and failure.
-- Tonal layers distinguish the work area, surface, navigation rail, controls, hover, and border.
-- Inter or an installed sans-serif provides a compact, readable hierarchy.
-- The system is native-first, keyboard-accessible, and usable in narrow windows.
+## Цвета
 
-## Colors
+Graphite, Slate, Midnight и Warm доступны в светлом и тёмном режиме. Системный режим следует оформлению ОС. Акцент выбирается отдельно из Blue, Amber, Green, Violet, Rose и Teal.
 
-Four palette families are available: Graphite, Slate, Midnight, and Warm. Each supports system, light, and dark appearance modes. Blue, Amber, Green, Violet, Rose, and Teal are semantic accents. Use `tokens(cx).colors` instead of literals in application views.
+| Назначение | Поля `ui::Colors` | Где использовать |
+| --- | --- | --- |
+| Основные поверхности | `background`, `sidebar`, `surface` | Рабочая область, меню, панель свойств |
+| Границы и фон кнопок | `border`, `control`, `hover` | Разделитель, обычное состояние и наведение |
+| Текст | `text`, `muted` | Основной текст и пояснения |
+| Действие | `accent`, `on_accent` | Основная кнопка и текст на ней, фокус |
+| Выбор | `selected` | Фон активной строки или варианта |
+| Результат | `success`, `warning`, `danger` | Завершение, предупреждение, ошибка или удаление |
 
-**The Semantic Color Rule.** Accent is reserved for primary actions, current selection, focus, and meaningful status. Danger and warning describe state, never decoration.
+Показывайте выбор также контуром, меткой или галочкой. Цвет ошибки сопровождайте пояснением и следующим доступным действием. Для кнопки с опасным действием используйте `.danger()`. В подтверждении называйте само действие, например «Удалить» или «Сбросить».
 
-## Typography
+Тесты проверяют 48 сочетаний палитры, акцента и яркости. Контраст текста на основных поверхностях и при наведении составляет не менее 4,5 к 1. Для контура поля ввода, неактивной дорожки переключателя и контура выбранного варианта на фоне страницы и панели минимум составляет 3 к 1. Для сравнения двух тем скопируйте палитры из раздела «Цвета и текст».
 
-The shared type ramp uses a 15px body, 13px caption, 17px section heading, and 25px page title. Weights step from regular body text to semibold headings. The runtime prefers Inter and falls back to Noto Sans or the platform sans.
+## Шрифт и размеры
 
-**The Scale Rule.** Use the shared text helpers before introducing a local size. Keep supporting text quieter through the muted semantic color, not through reduced contrast.
+Для интерфейса предпочтителен Inter. Если он недоступен, движок ищет Noto Sans, затем использует шрифт платформы. Для HEX-кодов, счётчиков времени и размеров подходит моноширинный шрифт темы.
 
-## Layout
+| Роль | Функция | Обычный размер | Насыщенность |
+| --- | --- | --- | --- |
+| Заголовок страницы | `ui::title` | 25 px | 600 |
+| Заголовок группы | `ui::heading` | 17 px | 600 |
+| Основной текст | `tokens(cx).body` | 15 px | 400 |
+| Пояснение | `ui::caption` | 13 px | 400 |
 
-Use the `page`, `sidebar`, `split`, and `nav_item` helpers for native desktop shells. The standard shell has a navigation rail, a top context row when needed, and a scrollable work area. At narrow widths navigation collapses to icon buttons while preserving accessible labels. Compact, normal, and comfortable density adjust control height and gaps without changing the text scale.
+Размер основного текста меняется от 12 до 20 px. Заголовки получают прибавку 10 и 2 px, пояснения уменьшаются на 2 px с минимумом 11 px. Плотность независимо регулирует промежутки, высоту кнопок и полей.
 
-## Elevation & Depth
+| Плотность при тексте 15 px | Промежуток | Отступ панели | Высота элемента |
+| --- | --- | --- | --- |
+| Компактная | 6 px | 12 px | 30 px |
+| Обычная | 8 px | 16 px | 34 px |
+| Просторная | 10 px | 20 px | 38 px |
 
-The system uses tonal layering and one-pixel borders as its default depth language. Panels sit on the work surface through a distinct fill and border. Dialogs and notifications are reserved for interruptions and important transient feedback.
+Радиус скругления кнопок и полей составляет 7 px, панелей — 11 px. Поверхности разделяют цвет фона и граница в один пиксель. У круглых образцов акцента вся кнопка доступна для нажатия.
 
-## Shapes
+## Компоновка
 
-Controls use a 7px radius, panels 11px, and circular color swatches. Keep interactive targets at the shared control height and provide focus rings through gpui-component. Avoid arbitrary corner values in application screens.
+- Собирайте окно из `layout::page`, `layout::sidebar`, `layout::split` и `layout::nav_item`. Группируйте связанные элементы через `ui::row`, `ui::column`, `ui::panel` или `ui::card`.
+- Ширину примера рассчитывайте по месту, оставшемуся после навигации и отступов. В [галерее](gallery/src/main.rs) область содержимого ограничена 1120 px. При обычном размере текста меню сворачивается до значков при ширине окна меньше 860 px. При увеличении текста этот порог растёт.
+- Когда образец и свойства перестают помещаться рядом, размещайте свойства ниже. Сохраняйте доступ к ним с клавиатуры. Если длинной подписи тесно, перенесите группу целиком на следующую строку.
+- Показывайте ошибку рядом с полем. Сохраняйте ввод при исправлении и переводите фокус к первой ошибке. Проверяйте пустой список, загрузку, отмену, ошибку и повтор действия.
+- Оставляйте место под рамку фокуса внутри прокрутки. Проверяйте оба языка при размере окна 375 × 360 и увеличенном тексте. В минимальном примере нижняя граница размера окна составляет 480 × 240.
 
-## Components
+## Управление
 
-Use `ui::button`, `ui::icon_button`, `ui::input`, `ui::search`, `ui::toggle`, `ui::setting_row`, `ui::state_view`, `ui::notify`, and `ui::confirm`. Compose repeated screens with `row`, `column`, `panel`, `card`, `divider`, `title`, `heading`, and `caption`. The settings module provides appearance, language, density, font size, animation, reset, and application-specific switch rows.
+Используйте [готовые компоненты](crates/tn-ui/src/widgets.rs) и возможности GPUI. У кнопки со значком должны быть доступное имя и подсказка. У каждого поля должна быть видимая подпись. Группа `ui::choice_group` поддерживает горизонтальные стрелки. Для вертикального меню задайте `ui::Toolbar` вертикальную ось. Подпись в `ui::toggle_row` переключает тот же параметр, что и сам переключатель.
 
-## Do's and Don'ts
+В галерее `Ctrl+K` (`⌘K` в macOS) открывает поиск, `F6` переносит фокус между меню и разделом. Стрелки перемещают фокус в группах выбора, `Enter` применяет вариант. В диалоге подтверждения начальный фокус получает отмена. У ползунков есть кнопки для пошагового изменения без перетаскивания.
 
-- Do read colors from `tokens(cx).colors`.
-- Do give every icon-only action an accessibility label and tooltip.
-- Do localize application strings in both starter languages.
-- Do provide empty, loading, error, disabled, and confirmation states.
-- Do keep domain logic independent from GPUI.
-- Don't hardcode colors in reusable application views.
-- Don't perform network or file operations inside `render`.
-- Don't store secrets in shared preferences.
-- Don't create a new component before checking TNEngine and gpui-component.
+При отключении анимаций или системном ограничении движения оставляйте видимой обратную связь. Например, в галерее на месте вращающегося индикатора остаются песочные часы и пояснение.
+
+## Проверка
+
+[Сценарии галереи](gallery/README.md) охватывают локализацию, клавиатуру, контрастные состояния, буфер обмена, сохранение настроек и изменение размера окна. [Пример таймера](examples/services/README.md) показывает ввод, прогресс и отмену. Доменную логику отделяйте от GPUI, ввод и вывод выполняйте за пределами `render`. Храните в общих настройках только предпочтения пользователя.
