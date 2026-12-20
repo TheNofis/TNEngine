@@ -5,11 +5,18 @@ struct Minimal;
 
 impl Render for Minimal {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        layout::page(cx)
+        // В этом окне у обеих строк короткие подписи. Место под варианты
+        // уменьшается вместе с шириной окна даже при шрифте 20 px.
+        let body = ui::column(cx)
+            .mx_auto()
+            .w_full()
+            .max_w(px(720.))
             .p(tokens(cx).padding)
+            .gap_0()
             .child(ui::title(tr(cx, "tn-appearance"), cx))
-            .child(settings::mode_picker(cx))
-            .child(settings::language_picker(cx))
+            .child(settings::mode_picker(cx).flex_nowrap())
+            .child(settings::language_picker(cx).flex_nowrap());
+        layout::page(cx).child(body)
     }
 }
 

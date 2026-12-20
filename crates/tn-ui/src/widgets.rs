@@ -180,12 +180,19 @@ pub fn field(label: impl Into<SharedString>, control: impl IntoElement, cx: &App
 
 /// Строка настроек с переносом управления при недостатке ширины.
 pub fn setting_row(label: impl Into<SharedString>, control: impl IntoElement, cx: &App) -> Div {
+    let t = tokens(cx);
     row(cx)
         .w_full()
         .justify_between()
         .flex_wrap()
-        .py(tokens(cx).gap * 0.75)
-        .child(div().max_w_full().min_w_0().child(label.into()))
+        .py(t.gap * 0.75)
+        .child(
+            div()
+                .max_w_full()
+                .min_w(t.body * 5.)
+                .flex_shrink_0()
+                .child(label.into()),
+        )
         .child(control)
 }
 
