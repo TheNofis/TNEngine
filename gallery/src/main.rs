@@ -1,5 +1,6 @@
 //! Интерактивная галерея TNEngine.
 mod appearance;
+mod foundation;
 mod navigation;
 mod playground;
 mod samples;
@@ -144,21 +145,33 @@ impl Gallery {
             .flex_shrink_0();
         if self.page != Page::Playground {
             let (_, key, desc) = self.page.info();
-            content = content.child(
-                ui::column(cx)
-                    .gap_1()
-                    .when(!layout.short_header, |s| {
-                        s.child(ui::title(tr(cx, key), cx))
-                    })
-                    .child(div().text_color(t.colors.muted).child(tr(cx, desc))),
-            );
+            let header = ui::column(cx)
+                .gap_1()
+                .min_w_0()
+                .max_w_full()
+                .when(!layout.short_header, |s| {
+                    s.child(ui::title(tr(cx, key), cx))
+                })
+                .child(div().text_color(t.colors.muted).child(tr(cx, desc)));
+            content = if self.page == Page::Foundation {
+                content.child(
+                    ui::row(cx)
+                        .justify_between()
+                        .flex_wrap()
+                        .when(layout.short_header, |s| s.flex_col().items_start())
+                        .child(header)
+                        .child(foundation::copy_palette(cx)),
+                )
+            } else {
+                content.child(header)
+            };
         }
         match self.page {
             Page::Playground => content.child(self.playground.clone()),
             Page::Controls => content.child(self.controls(cx)),
             Page::Fields => content.child(self.fields(cx)),
             Page::Feedback => content.child(self.feedback(cx)),
-            Page::Foundation => content.child(samples::foundation(layout.content, cx)),
+            Page::Foundation => content.child(foundation::page(layout.content, cx)),
             Page::Layout => content.child(self.layout_sample(layout.content, cx)),
             Page::Settings => content.child(settings::page(
                 cx,

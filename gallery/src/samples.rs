@@ -1,6 +1,6 @@
 use super::{Gallery, Page};
 use tnengine::{
-    gpui::{App, ClipboardItem, Div, Hsla, Pixels},
+    gpui::{Div, Pixels},
     prelude::*,
 };
 
@@ -303,83 +303,4 @@ impl Gallery {
                     .child(content),
             )
     }
-}
-
-pub(super) fn hex(color: Hsla) -> String {
-    let c = color.to_rgb();
-    let [r, g, b] = [c.r, c.g, c.b].map(|v| (v * 255.).round() as u8);
-    format!("#{r:02X}{g:02X}{b:02X}")
-}
-
-pub(super) fn foundation(width: Pixels, cx: &App) -> Div {
-    let t = tokens(cx);
-    let c = t.colors;
-    let cols = ((width + t.padding) / (t.body * 10. + t.padding))
-        .floor()
-        .clamp(1., 5.) as u16;
-    let swatches = div().grid().grid_cols(cols).gap(t.padding).children(
-        [
-            ("background", c.background),
-            ("surface", c.surface),
-            ("sidebar", c.sidebar),
-            ("control", c.control),
-            ("hover", c.hover),
-            ("border", c.border),
-            ("text", c.text),
-            ("muted", c.muted),
-            ("accent", c.accent),
-            ("success", c.success),
-            ("warning", c.warning),
-            ("danger", c.danger),
-        ]
-        .into_iter()
-        .map(|(label, color)| {
-            let value = hex(color);
-            ui::column(cx)
-                .min_w_0()
-                .gap_1()
-                .child(
-                    div()
-                        .h(px(40.))
-                        .rounded(t.radius)
-                        .bg(color)
-                        .border_1()
-                        .border_color(c.border),
-                )
-                .child(
-                    ui::row(cx)
-                        .justify_between()
-                        .child(
-                            ui::column(cx)
-                                .gap_0()
-                                .child(label)
-                                .child(ui::caption(value.clone(), cx)),
-                        )
-                        .child(
-                            ui::icon_button(label, IconName::Copy, tr(cx, "gallery-copy"), cx)
-                                .on_click(move |_, w, cx| {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(value.clone()));
-                                    ui::notify(
-                                        format!("{} · {value}", tr(cx, "gallery-copied")),
-                                        w,
-                                        cx,
-                                    );
-                                }),
-                        ),
-                )
-        }),
-    );
-    let type_examples = ui::column(cx)
-        .gap(t.padding)
-        .child(ui::title(tr(cx, "gallery-title"), cx))
-        .child(ui::heading(tr(cx, "gallery-heading"), cx))
-        .child(tr(cx, "gallery-body"))
-        .child(ui::caption(tr(cx, "gallery-caption"), cx));
-    ui::column(cx)
-        .gap(t.padding)
-        .child(ui::heading(tr(cx, "gallery-colors"), cx))
-        .child(swatches)
-        .child(ui::divider(cx))
-        .child(ui::heading(tr(cx, "gallery-typography"), cx))
-        .child(type_examples)
 }

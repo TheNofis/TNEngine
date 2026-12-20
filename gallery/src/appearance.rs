@@ -1,7 +1,6 @@
 //! Выбор оформления в конструкторе и на панели инструментов.
-use crate::samples::hex;
 use tnengine::{
-    components::{ActiveTheme, button::Button, popover::Popover},
+    components::{ActiveTheme, Colorize, button::Button, popover::Popover},
     gpui::{Anchor, ClipboardItem, Div, FontWeight, Pixels, relative},
     prelude::*,
 };
@@ -78,7 +77,7 @@ pub(super) fn picker(wide: bool, cx: &App) -> Popover {
 
 pub(super) fn theme(width: Pixels, cx: &App) -> Div {
     let t = tokens(cx);
-    let color = hex(t.colors.accent);
+    let color = t.colors.accent.to_hex();
     let copy = Button::new("accent-hex")
         .h(t.control)
         .child(

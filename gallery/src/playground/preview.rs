@@ -1,9 +1,8 @@
 use super::{Example, HEIGHT, Playground, Style, field_text, option, stage_header};
-use crate::samples::hex;
 use std::sync::Arc;
 use tnengine::{
     components::{
-        ActiveTheme,
+        ActiveTheme, Colorize,
         progress::{Progress, ProgressCircle},
     },
     gpui::{
@@ -29,7 +28,7 @@ pub(super) fn cover() -> Arc<Image> {
 }
 
 fn exported_svg(tint: Hsla) -> String {
-    LAKE.replace("currentColor", &hex(tint))
+    LAKE.replace("currentColor", &tint.to_hex())
 }
 
 /// Фактическая ширина области образца без внутренних отступов холста.
@@ -349,7 +348,7 @@ mod tests {
         ] {
             let tint = ui::theme::accent_color(accent, true);
             let svg = exported_svg(tint);
-            assert!(svg.contains(&format!("fill=\"{}\"", hex(tint))));
+            assert!(svg.contains(&format!("fill=\"{}\"", tint.to_hex())));
             assert!(!svg.contains("currentColor"));
             assert!(svg.contains("viewBox=\"0 0 1200 500\""));
             assert!(svg.contains(r#"width="1200" height="500""#));
