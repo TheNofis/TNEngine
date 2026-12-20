@@ -140,6 +140,7 @@ impl Gallery {
         let buttons = variants.map(|(state, label)| {
             ui::button(label, tr(cx, label), cx)
                 .selected(self.feedback == state)
+                .track_focus(&self.feedback_focus[state as usize])
                 .when(layout.short_header, |s| s.px(px(4.)).flex_grow(1.))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.feedback = state;

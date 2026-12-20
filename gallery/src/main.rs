@@ -6,6 +6,7 @@ mod layout_sample;
 mod navigation;
 mod playground;
 mod samples;
+mod search;
 
 use navigation::{FindSection, Page, SwitchPane};
 use playground::Playground;
@@ -81,6 +82,10 @@ struct Gallery {
     focus: FocusHandle,
     current_section: FocusHandle,
     content_focus: FocusHandle,
+    row_focus: FocusHandle,
+    setting: Option<&'static str>,
+    feedback_focus: [FocusHandle; 3],
+    layout_focus: [FocusHandle; 2],
     scroll: ScrollHandle,
     page: Page,
     playground: Entity<Playground>,
@@ -117,6 +122,10 @@ impl Gallery {
             focus,
             current_section: cx.focus_handle(),
             content_focus: cx.focus_handle(),
+            row_focus: cx.focus_handle().tab_stop(false),
+            setting: None,
+            feedback_focus: std::array::from_fn(|_| cx.focus_handle()),
+            layout_focus: std::array::from_fn(|_| cx.focus_handle()),
             scroll,
             page: Page::Playground,
             playground,
@@ -176,7 +185,7 @@ impl Gallery {
             Page::Feedback => content.child(self.feedback(cx)),
             Page::Foundation => content.child(foundation::page(layout.content, cx)),
             Page::Layout => content.child(self.layout_sample(layout.content, cx)),
-            Page::Settings => content.child(settings::page(
+            Page::Settings => content.child(settings::page_with_rows(
                 cx,
                 ui::column(cx)
                     .child(ui::divider(cx))
@@ -186,6 +195,7 @@ impl Gallery {
                         tr(cx, "gallery-show-labels"),
                         cx,
                     )),
+                |key, row| row.when(self.setting == Some(key), |s| self.focus_row(s, cx)),
             )),
         }
     }
@@ -198,9 +208,13 @@ impl Render for Gallery {
         let layout = Layout::new(viewport.width, t);
         // После перехода из поиска порядок Tab известен только у новой страницы.
         if self.content_focus.is_focused(w) {
-            let target = self.content_focus.clone();
+            let target = self.setting.map(|_| self.row_focus.clone());
+            let content = self.content_focus.clone();
             w.on_next_frame(move |w, cx| {
-                if target.is_focused(w) {
+                if content.is_focused(w) {
+                    if let Some(target) = target.filter(|target| target.is_rendered(w)) {
+                        target.focus(w, cx);
+                    }
                     w.focus_next(cx);
                 }
             });

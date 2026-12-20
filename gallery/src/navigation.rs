@@ -1,14 +1,7 @@
 use super::{Gallery, Layout};
 use crate::{appearance, playground::Example};
-use std::cell::Cell;
 use tnengine::{
-    components::{
-        WindowExt,
-        button::Button,
-        command::{Command, CommandGroup, CommandItem, CommandState},
-        kbd::Kbd,
-        scroll::ScrollableElement,
-    },
+    components::{WindowExt, button::Button, kbd::Kbd, scroll::ScrollableElement},
     gpui::{self, Div, FontWeight, Pixels},
     prelude::*,
 };
@@ -106,16 +99,18 @@ impl Page {
 impl Gallery {
     pub(super) fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
+        self.setting = None;
         // Поиск может открыть другой пример внутри уже прокрученного конструктора.
         self.scroll.set_offset(Default::default());
         cx.notify();
     }
 
     fn focus_content(&self, w: &mut Window, cx: &mut App) {
-        if self.page == Page::Playground {
-            self.playground.read(cx).selected_focus().focus(w, cx);
-        } else {
-            self.content_focus.focus(w, cx);
+        match self.page {
+            Page::Playground => self.playground.read(cx).selected_focus().focus(w, cx),
+            Page::Feedback => self.feedback_focus[self.feedback as usize].focus(w, cx),
+            Page::Layout => self.layout_focus[self.split as usize].focus(w, cx),
+            _ => self.content_focus.focus(w, cx),
         }
     }
 
@@ -127,6 +122,7 @@ impl Gallery {
             self.current_section.focus(w, cx);
             w.focus_next(cx);
         } else {
+            self.scroll.set_offset(Default::default());
             self.focus_content(w, cx);
         }
     }
@@ -145,78 +141,6 @@ impl Gallery {
         self.navigate(Page::Playground, cx);
         self.playground.update(cx, |pg, cx| pg.select(example, cx));
         self.focus_content(w, cx);
-    }
-
-    pub(super) fn find_section(&self, w: &mut Window, cx: &mut Context<Self>) {
-        if w.has_active_dialog(cx) {
-            return;
-        }
-        let state = cx.new(|cx| CommandState::new(w, cx));
-        let initial_focus = Cell::new(true);
-        let view = cx.weak_entity();
-        let current = self.page;
-        let selected = self.playground.read(cx).example();
-        w.open_dialog(cx, move |dialog, w, cx| {
-            let viewport = w.viewport_size();
-            if initial_focus.replace(false) {
-                state.update(cx, |cmd, cx| cmd.focus(w, cx));
-            }
-            let pages = Page::ALL.map(|page| {
-                let (icon, key, _) = page.info();
-                CommandItem::new()
-                    .label(tr(cx, key))
-                    .icon(icon)
-                    .checked(page == current)
-            });
-            let examples = Example::ALL.map(|example| {
-                let (icon, key) = example.info();
-                let name = tr(cx, key);
-                CommandItem::new()
-                    .keywords([format!("{} · {name}", tr(cx, "gallery-playground"))])
-                    .label(name)
-                    .icon(icon)
-                    .checked(current == Page::Playground && selected == example)
-            });
-            let view = view.clone();
-            let command = Command::new(&state)
-                .bordered(false)
-                .placeholder(tr(cx, "gallery-find"))
-                .aria_label(tr(cx, "gallery-find"))
-                .highlight_matches(true)
-                .max_h((viewport.height - px(180.)).clamp(px(120.), px(430.)))
-                .group(
-                    CommandGroup::new()
-                        .label(tr(cx, "gallery-sections"))
-                        .items(pages),
-                )
-                .group(
-                    CommandGroup::new()
-                        .label(tr(cx, "gallery-samples"))
-                        .items(examples),
-                )
-                .empty(|_, _, cx| {
-                    ui::state_view(ui::State::Empty, tr(cx, "gallery-search-help"), cx)
-                })
-                .on_confirm(move |index, w, cx| {
-                    w.close_dialog(cx);
-                    let _ = view.update(cx, |this, cx| {
-                        if index.section == 0
-                            && let Some(&page) = Page::ALL.get(index.row)
-                        {
-                            this.open_page(page, w, cx);
-                        } else if index.section == 1
-                            && let Some(&example) = Example::ALL.get(index.row)
-                        {
-                            this.open_example(example, w, cx);
-                        }
-                    });
-                });
-            dialog
-                .width((viewport.width - px(32.)).min(px(500.)))
-                .close_button(false)
-                .p_0()
-                .child(command)
-        });
     }
 
     pub(super) fn nav(&self, layout: Layout, height: Pixels, cx: &mut Context<Self>) -> Div {

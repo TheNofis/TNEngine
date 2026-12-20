@@ -49,6 +49,7 @@ impl Gallery {
         .map(|(two, key, icon)| {
             ui::button(key, tr(cx, key), cx)
                 .selected(self.split == two)
+                .track_focus(&self.layout_focus[two as usize])
                 .when(layout.short_header, |s| s.px(px(4.)).flex_grow(1.))
                 .when(!layout.short_header, |s| s.icon(icon))
                 .on_click(cx.listener(move |this, _, _, cx| {

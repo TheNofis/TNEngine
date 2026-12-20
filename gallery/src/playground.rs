@@ -138,6 +138,18 @@ impl Playground {
         cx.notify();
     }
 
+    pub(super) fn show_variant(&mut self, key: &str, cx: &mut Context<Self>) {
+        match key {
+            "gallery-filled" => self.button.style = Style::Filled,
+            "gallery-outline" => self.button.style = Style::Outline,
+            "gallery-ghost" => self.button.style = Style::Ghost,
+            "gallery-line" => self.circle = false,
+            "gallery-circle" => self.circle = true,
+            _ => return,
+        }
+        cx.notify();
+    }
+
     fn modified(&self, cx: &App) -> bool {
         match self.example {
             Example::Card => {

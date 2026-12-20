@@ -45,8 +45,8 @@ impl Fields {
                 InputEvent::Change => cx.notify(),
                 InputEvent::PressEnter { .. } => {
                     let first = this.fields.matches(cx).next();
-                    if let Some(page) = first {
-                        this.open_page(page, w, cx);
+                    if let Some((page, key)) = first {
+                        this.open_match(page, key, w, cx);
                     }
                 }
                 _ => {}
@@ -72,11 +72,12 @@ impl Fields {
         }
     }
 
-    fn matches<'a>(&self, cx: &'a App) -> impl Iterator<Item = Page> + 'a {
+    fn matches<'a>(&self, cx: &'a App) -> impl Iterator<Item = (Page, &'static str)> + 'a {
         let query = self.search.read(cx).value().trim().to_lowercase();
+        let catalog = &cx.global::<ui::Translations>().0;
         Page::ALL
             .into_iter()
-            .filter(move |page| tr(cx, page.info().1).to_lowercase().contains(&query))
+            .filter_map(move |page| page.match_key(&query, catalog).map(|key| (page, key)))
     }
 
     fn focus_name(&self, w: &mut Window, cx: &mut App) {
@@ -211,10 +212,13 @@ impl Gallery {
             );
         }
         let count = matches.len();
-        for page in matches {
+        for (page, matched) in matches {
             let (icon, key, _) = page.info();
             let selected = page == self.page;
-            let name = tr(cx, key);
+            let mut name = tr(cx, key);
+            if matched != key {
+                name = format!("{name} · {}", tr(cx, matched)).into();
+            }
             let arrow = if selected {
                 IconName::Check
             } else {
@@ -248,7 +252,9 @@ impl Gallery {
                     .aria_selected(selected)
                     .when(selected, |s| s.bg(t.colors.selected))
                     .child(row)
-                    .on_click(cx.listener(move |this, _, w, cx| this.open_page(page, w, cx))),
+                    .on_click(
+                        cx.listener(move |this, _, w, cx| this.open_match(page, matched, w, cx)),
+                    ),
             );
         }
         ui::card(cx)

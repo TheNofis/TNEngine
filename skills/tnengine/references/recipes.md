@@ -27,7 +27,7 @@ settings::page(cx, extra)
 
 Добавь строку в обе локали с одинаковым ключом и набором аргументов. Движок использует префикс `tn-`. В render получай строку через `tr(cx, "files-hidden")`. Для множественных чисел используй `FluentArgs` и `tr_args`, см. `templates/starter/src/features/counter.rs`.
 
-Сущность InputState создай однажды. Для хранимой подсказки подпишись на `cx.observe_global_in::<ui::Translations>`, обнови поле через set_placeholder. Поиск по группам показан в `gallery/src/navigation.rs`, фильтрация списка и проверка формы — в `gallery/src/fields.rs`. Не создавай вложенную подписку в каждом render.
+Сущность InputState создай однажды. Для хранимой подсказки подпишись на `cx.observe_global_in::<ui::Translations>`, обнови поле через set_placeholder. Поиск по группам и переход к нужной строке `settings::page_with_rows` показаны в `gallery/src/search.rs` и `gallery/src/main.rs`. Фильтрация списка и проверка формы находятся в `gallery/src/fields.rs`. Не создавай вложенную подписку в каждом render.
 
 ## Операции и состояния
 

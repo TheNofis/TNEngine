@@ -194,6 +194,10 @@ pub fn language_picker(cx: &App) -> Div {
 
 /// Все параметры внешнего вида в одной группе.
 pub fn appearance(cx: &App) -> Div {
+    appearance_rows(cx, &|_, row| row)
+}
+
+fn appearance_rows(cx: &App, row: &impl Fn(&'static str, Div) -> Div) -> Div {
     let t = tokens(cx);
     let current = preferences(cx).theme;
     let density = choices(
@@ -241,13 +245,16 @@ pub fn appearance(cx: &App) -> Div {
     ui::column(cx)
         .gap_0()
         .child(ui::heading(tr(cx, "tn-appearance"), cx))
-        .child(mode_picker(cx))
-        .child(palette_picker(cx))
-        .child(accent_picker(cx))
+        .child(row("tn-mode", mode_picker(cx)))
+        .child(row("tn-palette", palette_picker(cx)))
+        .child(row("tn-accent", accent_picker(cx)))
         .child(ui::divider(cx))
-        .child(density)
-        .child(ui::setting_row(tr(cx, "tn-text-size"), font, cx))
-        .child(animations)
+        .child(row("tn-density", density))
+        .child(row(
+            "tn-text-size",
+            ui::setting_row(tr(cx, "tn-text-size"), font, cx),
+        ))
+        .child(row("tn-animations", animations))
 }
 
 /// Прикладной переключатель с автоматическим сохранением. По умолчанию выключен.
@@ -324,6 +331,22 @@ fn save_notice(notice: persistence::Notice, pending: bool, cx: &App) -> impl Int
 /// Содержимое страницы. Передайте собственные группы через `extra`.
 /// Владелец страницы выбирает заголовок и контейнер прокрутки.
 pub fn page(cx: &App, extra: impl IntoElement) -> Div {
+    page_with_rows(cx, extra, |_, row| row)
+}
+
+/// Стандартная страница с настройкой строк для переходов из поиска.
+///
+/// Обработчик получает ключ подписи и готовую строку. Ключи `tn-mode`,
+/// `tn-palette`, `tn-accent`, `tn-density`, `tn-text-size`, `tn-animations`,
+/// `tn-language` и `tn-about` одинаковы во всех локалях. В последней строке
+/// находится и кнопка сброса. Прикладными элементами `extra` управляет экран.
+/// Для перехода к строке привяжите к ней `track_focus` с `tab_stop(false)`,
+/// затем на следующем кадре вызовите `window.focus_next(cx)`.
+pub fn page_with_rows(
+    cx: &App,
+    extra: impl IntoElement,
+    row: impl Fn(&'static str, Div) -> Div,
+) -> Div {
     let session = cx.global::<Session>();
     let info = &session.info;
     let about = ui::column(cx)
@@ -366,19 +389,20 @@ pub fn page(cx: &App, extra: impl IntoElement) -> Div {
                 cx,
             ))
         })
-        .child(appearance(cx))
+        .child(appearance_rows(cx, &row))
         .child(ui::divider(cx))
-        .child(language_picker(cx))
+        .child(row("tn-language", language_picker(cx)))
         .child(extra);
     #[cfg(feature = "updates")]
     let body = body.children(crate::updates::section(cx));
-    body.child(ui::divider(cx)).child(
+    body.child(ui::divider(cx)).child(row(
+        "tn-about",
         ui::row(cx)
             .flex_wrap()
             .justify_between()
             .child(about)
             .child(reset),
-    )
+    ))
 }
 
 /// Страница без дополнительных групп.
