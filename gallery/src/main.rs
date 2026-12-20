@@ -1,5 +1,6 @@
 //! Интерактивная галерея TNEngine.
 mod appearance;
+mod fields;
 mod foundation;
 mod layout_sample;
 mod navigation;
@@ -81,8 +82,7 @@ struct Gallery {
     scroll: ScrollHandle,
     page: Page,
     playground: Entity<Playground>,
-    search: Entity<InputState>,
-    name: Entity<InputState>,
+    fields: fields::Fields,
     feedback: ui::State,
     split: bool,
     sidebar_width: Pixels,
@@ -105,23 +105,6 @@ impl Gallery {
             "ctrl-k"
         };
         cx.bind_keys([KeyBinding::new(shortcut, FindSection, Some("Gallery"))]);
-        let search = cx.new(|cx| InputState::new(w, cx).placeholder(tr(cx, "gallery-search")));
-        let name = cx.new(|cx| InputState::new(w, cx).placeholder(tr(cx, "gallery-untitled")));
-        cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Change) {
-                cx.notify()
-            }
-        })
-        .detach();
-        cx.observe_global_in::<ui::Translations>(w, |this, w, cx| {
-            for (input, key) in [
-                (&this.search, "gallery-search"),
-                (&this.name, "gallery-untitled"),
-            ] {
-                input.update(cx, |field, cx| field.set_placeholder(tr(cx, key), w, cx));
-            }
-        })
-        .detach();
         let scroll = ScrollHandle::default();
         let playground = cx.new(|cx| Playground::new(scroll.clone(), w, cx));
         Self {
@@ -129,8 +112,7 @@ impl Gallery {
             scroll,
             page: Page::Playground,
             playground,
-            search,
-            name,
+            fields: fields::Fields::new(w, cx),
             feedback: ui::State::Empty,
             split: true,
             sidebar_width: layout_sample::INITIAL_WIDTH,
@@ -179,7 +161,7 @@ impl Gallery {
         match self.page {
             Page::Playground => content.child(self.playground.clone()),
             Page::Controls => content.child(self.controls(layout.content, cx)),
-            Page::Fields => content.child(self.fields(cx)),
+            Page::Fields => content.child(self.fields(layout.content, cx)),
             Page::Feedback => content.child(self.feedback(cx)),
             Page::Foundation => content.child(foundation::page(layout.content, cx)),
             Page::Layout => content.child(self.layout_sample(layout.content, cx)),

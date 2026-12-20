@@ -53,7 +53,7 @@ impl Gallery {
             ),
             (
                 ui::button("edit", tr(cx, "gallery-edit"), cx)
-                    .on_click(cx.listener(|this, _, _, cx| this.navigate(Page::Fields, cx))),
+                    .on_click(cx.listener(|this, _, w, cx| this.edit_project(w, cx))),
                 "ui::button(…)",
             ),
             (
@@ -116,76 +116,6 @@ impl Gallery {
             .child(theme)
     }
 
-    pub(super) fn fields(&self, cx: &mut Context<Self>) -> Div {
-        let query = self.search.read(cx).value().trim().to_lowercase();
-        let matches = Page::ALL
-            .into_iter()
-            .filter(|p| tr(cx, p.info().1).to_lowercase().contains(&query))
-            .collect::<Vec<_>>();
-        let mut results = ui::row(cx).flex_wrap();
-        if matches.is_empty() {
-            results = results.justify_center().child(ui::state_view(
-                ui::State::Empty,
-                tr(cx, "gallery-help"),
-                cx,
-            ));
-        }
-        for page in matches {
-            let (icon, key, _) = page.info();
-            results = results.child(
-                ui::button(("result", page as usize), tr(cx, key), cx)
-                    .icon(icon)
-                    .on_click(cx.listener(move |this, _, _, cx| this.navigate(page, cx))),
-            );
-        }
-        let form = ui::card(cx)
-            .gap(tokens(cx).padding)
-            .child(ui::field(
-                tr(cx, "gallery-name-field"),
-                ui::input(&self.name, cx).aria_label(tr(cx, "gallery-name-field")),
-                cx,
-            ))
-            .child(settings::switch_row(
-                "gallery.pin",
-                tr(cx, "gallery-toggle"),
-                cx,
-            ))
-            .child(
-                ui::row(cx)
-                    .flex_wrap()
-                    .child(
-                        ui::button("save", tr(cx, "gallery-save"), cx)
-                            .primary()
-                            .on_click(cx.listener(|this, _, w, cx| {
-                                let value = this.name.read(cx).value();
-                                let name = if value.trim().is_empty() {
-                                    tr(cx, "gallery-untitled")
-                                } else {
-                                    value
-                                };
-                                ui::notify(format!("{} · {name}", tr(cx, "gallery-message")), w, cx)
-                            })),
-                    )
-                    .child(
-                        ui::button("clear-form", tr(cx, "gallery-clear"), cx)
-                            .ghost()
-                            .on_click(cx.listener(|this, _, w, cx| {
-                                this.name.update(cx, |field, cx| field.set_value("", w, cx));
-                                update_preferences(w, cx, |p| {
-                                    p.switches.remove("gallery.pin");
-                                });
-                            })),
-                    ),
-            );
-        ui::column(cx)
-            .gap(tokens(cx).padding)
-            .child(ui::search(&self.search, cx).aria_label(tr(cx, "gallery-search")))
-            .child(results)
-            .child(ui::divider(cx))
-            .child(ui::heading(tr(cx, "gallery-examples"), cx))
-            .child(form)
-    }
-
     pub(super) fn feedback_picker(&self, layout: Layout, cx: &Context<Self>) -> Stateful<Div> {
         use ui::State::*;
         let variants = [
@@ -217,7 +147,7 @@ impl Gallery {
             Empty => ui::button("new-project", tr(cx, "gallery-create-project"), cx)
                 .icon(IconName::Plus)
                 .primary()
-                .on_click(cx.listener(|this, _, _, cx| this.navigate(Page::Fields, cx))),
+                .on_click(cx.listener(|this, _, w, cx| this.edit_project(w, cx))),
             Loading => ui::button("cancel-load", tr(cx, "tn-cancel"), cx).on_click(cx.listener(
                 |this, _, _, cx| {
                     this.feedback = Empty;
