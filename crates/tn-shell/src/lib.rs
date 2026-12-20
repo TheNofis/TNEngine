@@ -6,3 +6,5 @@ mod runtime;
 pub use application::Application;
 pub use gpui_platform as platform;
 pub use runtime::{Session, preferences};
+pub mod settings;
+pub use settings::{reset_preferences, update_preferences};
