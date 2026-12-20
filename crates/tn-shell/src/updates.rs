@@ -9,10 +9,10 @@ use crate::{
 };
 use gpui::{App, AppContext, Div, Global, SharedString, Subscription, Task, prelude::*};
 use gpui_component::button::ButtonVariants;
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 use tn_core::AppInfo;
 use tn_ui::{self as ui, tokens, tr};
-pub use tn_update::{GitHubReleases, Release, TARGET, UpdateError};
+pub use tn_update::{GitHubReleases, Installer, Release, TARGET, UpdateError};
 
 const AUTO: &str = "tn.updates.enabled";
 const PERIOD: Duration = Duration::from_secs(6 * 3600);
@@ -72,7 +72,7 @@ pub enum Status {
     Installing(u8),
     /// Версия установлена и будет запущена при следующем открытии.
     Installed(String),
-    /// Проверка прервана.
+    /// Проверка или загрузка прервана до замены файла.
     Cancelled,
     /// Ключ локализованного описания ошибки.
     Failed(&'static str),
@@ -87,7 +87,7 @@ enum Outcome {
 struct Controller {
     config: Updates,
     job: gpui::Entity<Job<Outcome, UpdateError>>,
-    installing: bool,
+    installer: Option<Arc<Installer>>,
     _observer: Subscription,
     timer: Option<Task<()>>,
 }
@@ -105,10 +105,20 @@ pub(crate) fn init(config: Updates, cx: &mut App) {
     cx.set_global(Controller {
         config,
         job,
-        installing: false,
+        installer: None,
         _observer: observer,
         timer: None,
     });
+    cx.on_app_quit(|cx| {
+        let service = cx.global_mut::<Controller>();
+        service.timer = None;
+        if let Some(installer) = service.installer.take() {
+            installer.shutdown();
+        }
+        service.job.clone().update(cx, Job::cancel);
+        std::future::ready(())
+    })
+    .detach();
 }
 
 fn mode(cx: &App) -> UpdateMode {
@@ -160,9 +170,12 @@ pub fn check(cx: &mut App) {
     let info = cx.global::<Session>().info.clone();
     let source = service.config.source.clone();
     let job = service.job.clone();
-    cx.global_mut::<Controller>().installing = false;
+    cx.global_mut::<Controller>().installer = None;
     job.update(cx, |job, cx| {
-        job.start(cx, move |_| {
+        job.start(cx, move |worker| {
+            if worker.is_cancelled() {
+                return Err(UpdateError::Cancelled);
+            }
             Ok(match source.check(&info.id, &info.version)? {
                 Some(release) => Outcome::Available(release),
                 None => Outcome::Current,
@@ -181,6 +194,20 @@ pub fn cancel_check(cx: &mut App) {
     }
 }
 
+/// Прерывает проверку или загрузку. После начала замены файла отмена недоступна.
+pub fn cancel(cx: &mut App) {
+    let Some(service) = cx.try_global::<Controller>() else {
+        return;
+    };
+    if let Some(installer) = &service.installer {
+        if installer.cancel() {
+            service.job.clone().update(cx, Job::cancel);
+        }
+    } else {
+        cancel_check(cx);
+    }
+}
+
 /// Запускает установку только для версии с проверенной подписью.
 pub fn install(cx: &mut App) {
     let Some(service) = cx.try_global::<Controller>() else {
@@ -190,15 +217,16 @@ pub fn install(cx: &mut App) {
     let JobState::Succeeded(Outcome::Available(release)) = job.read(cx).state() else {
         return;
     };
-    let release = release.clone();
-    cx.global_mut::<Controller>().installing = true;
+    let version = release.version().to_owned();
+    let installer = Arc::new(release.installer());
+    cx.global_mut::<Controller>().installer = Some(installer.clone());
     job.update(cx, |job, cx| {
         job.start(cx, move |worker| {
-            release.install(|percent| {
+            installer.run(|percent| {
                 worker.report(percent);
                 !worker.is_cancelled()
             })?;
-            Ok(Outcome::Installed(release.version().to_owned()))
+            Ok(Outcome::Installed(version.clone()))
         });
     });
 }
@@ -210,7 +238,7 @@ pub fn status(cx: &App) -> Status {
     };
     match service.job.read(cx).state() {
         JobState::Idle => Status::Idle,
-        JobState::Running(percent) if service.installing => {
+        JobState::Running(percent) if service.installer.is_some() => {
             Status::Installing(percent.unwrap_or_default())
         }
         JobState::Running(_) => Status::Checking,
@@ -267,9 +295,8 @@ pub fn section(cx: &App) -> Option<Div> {
                 .primary()
                 .on_click(|_, _, cx| install(cx)),
         ),
-        Status::Checking => Some(
-            ui::button("tn-update-cancel", tr(cx, "tn-cancel"), cx)
-                .on_click(|_, _, cx| cancel_check(cx)),
+        Status::Checking | Status::Installing(0..=99) => Some(
+            ui::button("tn-update-cancel", tr(cx, "tn-cancel"), cx).on_click(|_, _, cx| cancel(cx)),
         ),
         Status::Installing(_) | Status::Installed(_) => None,
         _ => Some(
@@ -403,12 +430,11 @@ mod tests {
                 assert_eq!(status(cx), Status::Checking);
                 cancel_check(cx);
                 assert_eq!(status(cx), Status::Cancelled);
-                cx.global_mut::<Controller>().installing = true;
                 job.update(cx, |job, cx| {
                     job.start_async(cx, |_| std::future::pending())
                 });
-                cancel_check(cx);
-                assert_eq!(status(cx), Status::Installing(0));
+                cancel(cx);
+                assert_eq!(status(cx), Status::Cancelled);
                 job.update(cx, |job, cx| {
                     job.start_async(cx, |_| async { Ok(Outcome::Installed("1.2.0".into())) });
                 });
@@ -422,6 +448,7 @@ mod tests {
                     cx.update(|cx| {
                         check(cx);
                         install(cx);
+                        cancel(cx);
                         result.set(status(cx) == Status::Installed("1.2.0".into()));
                         cx.quit();
                     });

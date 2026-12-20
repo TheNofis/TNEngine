@@ -10,6 +10,7 @@ pub mod signing;
 
 use ed25519_dalek::{Signature, VerifyingKey};
 use github::{Client, Source};
+pub use install::Installer;
 use semver::Version;
 use std::io::{self, Read};
 
@@ -179,7 +180,12 @@ impl Release {
     /// Загружает и устанавливает файл текущего приложения. Действует со следующего запуска.
     /// Возвращайте false из обработчика прогресса для отмены до замены файла.
     pub fn install(&self, progress: impl FnMut(u8) -> bool) -> Result<()> {
-        install::install(self, &Client::new()?, progress)
+        self.installer().run(progress)
+    }
+
+    /// Создаёт операцию с возможностью отмены из другого потока.
+    pub fn installer(&self) -> Installer {
+        Installer::new(self.clone())
     }
 }
 
@@ -206,6 +212,7 @@ fn validate_app(app_id: &str, current: &str) -> Result<Version> {
     if app_id.len() > 200
         || app_id.split('.').any(|s| {
             s.is_empty()
+                || !s.chars().any(char::is_alphanumeric)
                 || !s
                     .chars()
                     .all(|c| c.is_alphanumeric() || c == '_' || c == '-')

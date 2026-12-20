@@ -87,6 +87,7 @@ fn uses_app_version_and_exact_target_instead_of_engine_version() {
             .is_some()
     );
     assert!(source.publisher.validate_app(APP, "not-semver").is_err());
+    assert!(source.publisher.validate_app("com.-", "1.0.0").is_err());
     assert_eq!(
         asset_name("hello", "x86_64-pc-windows-gnu").unwrap(),
         "hello-x86_64-pc-windows-gnu.exe"
@@ -190,22 +191,75 @@ fn installs_only_on_a_copy_and_runs_the_new_executable() {
         let before = fs::read(&current).unwrap();
         let mut source = Fixture::new(fs::read("/bin/echo").unwrap());
         let release = source.check().unwrap().unwrap();
-        let apply = |source: &Fixture| install::install(&release, source, |_| true);
+        let apply = |source: &Fixture| release.installer().run_with(source, |_| true);
         let locked = fs::File::open(&current).unwrap();
         locked.try_lock().unwrap();
         assert!(matches!(apply(&source), Err(UpdateError::Busy)));
         drop(locked);
         assert!(matches!(
-            install::install(&release, &source, |_| false),
+            release.installer().run_with(&source, |_| false),
             Err(UpdateError::Cancelled)
         ));
+        let files = || fs::read_dir(current.parent().unwrap()).unwrap().count();
+        let interrupted = release.installer();
+        let failure = std::panic::catch_unwind(|| {
+            interrupted.run_with(&source, |percent| {
+                assert_ne!(percent, 99, "test progress callback");
+                true
+            })
+        });
+        assert!(failure.is_err());
+        assert!(!interrupted.cancel());
+        assert_eq!(files(), 1);
+        for shutdown in [true, false] {
+            let installer = release.installer();
+            let (ready, paused) = std::sync::mpsc::channel();
+            let (resume, next) = std::sync::mpsc::channel();
+            let worker = &installer;
+            let fixture = &source;
+            let running = std::thread::scope(|worker_scope| {
+                let handle = worker_scope.spawn(move || {
+                    worker.run_with(fixture, |percent| {
+                        if percent == 99 {
+                            ready.send(()).unwrap();
+                            next.recv_timeout(std::time::Duration::from_secs(5))
+                                .unwrap();
+                        }
+                        true
+                    })
+                });
+                paused
+                    .recv_timeout(std::time::Duration::from_secs(5))
+                    .unwrap();
+                assert_eq!(files(), 2);
+                assert!(matches!(
+                    installer.run_with(&source, |_| true),
+                    Err(UpdateError::Busy)
+                ));
+                if shutdown {
+                    installer.shutdown();
+                } else {
+                    assert!(installer.cancel());
+                }
+                assert_eq!(files(), 1);
+                assert!(!installer.cancel());
+                resume.send(()).unwrap();
+                handle.join().unwrap()
+            });
+            assert!(matches!(running, Err(UpdateError::Cancelled)));
+        }
         assert_eq!(fs::read(&current).unwrap(), before);
         source.payload[100] ^= 1;
         assert!(matches!(apply(&source), Err(UpdateError::Integrity)));
         assert_eq!(fs::read(&current).unwrap(), before);
         let wrong = Fixture::new(vec![9; 256]);
         assert!(matches!(
-            install::install(&wrong.check().unwrap().unwrap(), &wrong, |_| true),
+            wrong
+                .check()
+                .unwrap()
+                .unwrap()
+                .installer()
+                .run_with(&wrong, |_| true),
             Err(UpdateError::Unsupported)
         ));
         assert_eq!(fs::read(&current).unwrap(), before);
