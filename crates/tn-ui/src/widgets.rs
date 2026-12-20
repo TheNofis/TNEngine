@@ -6,6 +6,7 @@ pub use gpui_base::Toolbar;
 use gpui_component::{
     Icon, Selectable, Sizable, WindowExt,
     button::{Button, ButtonVariants},
+    dialog::{DialogEntrance, DialogFooter},
     input::{Input, InputState},
     notification::Notification,
     spinner::Spinner,
@@ -281,18 +282,59 @@ pub fn confirm(
     cx: &mut App,
     accepted: impl Fn(&mut Window, &mut App) + 'static,
 ) {
+    confirm_with(
+        question,
+        None,
+        |cx| button("confirm", tr(cx, "tn-confirm"), cx).primary(),
+        window,
+        cx,
+        accepted,
+    );
+}
+
+/// Подтверждение с пояснением и кнопкой действия.
+///
+/// Передайте кнопку с глаголом, например «Удалить», и оформлением `.danger()`
+/// или `.primary()`. Обработчик нажатия подключается автоматически.
+/// По умолчанию в фокусе «Отмена». Enter активирует только выбранную кнопку.
+pub fn confirm_with(
+    question: impl Into<SharedString>,
+    detail: Option<SharedString>,
+    action: impl Fn(&App) -> Button + 'static,
+    window: &mut Window,
+    cx: &mut App,
+    accepted: impl Fn(&mut Window, &mut App) + 'static,
+) {
     let question = question.into();
-    let accepted = Rc::new(accepted);
+    let action_focus = cx.focus_handle();
+    let finish = Rc::new(move |w: &mut Window, cx: &mut App| {
+        w.close_dialog(cx);
+        accepted(w, cx);
+    });
     window.open_alert_dialog(cx, move |dialog, _, cx| {
-        let accepted = accepted.clone();
+        let activate = finish.clone();
+        let confirm = action(cx)
+            .track_focus(&action_focus)
+            .on_click(move |_, w, cx| activate(w, cx));
+        let cancel =
+            button("cancel", tr(cx, "tn-cancel"), cx).on_click(|_, w, cx| w.close_dialog(cx));
+        let focus = action_focus.clone();
+        let activate = finish.clone();
         dialog
-            .confirm()
+            .centered()
+            .entrance(DialogEntrance::Fade)
             .title(question.clone())
-            .ok_text(tr(cx, "tn-confirm"))
-            .cancel_text(tr(cx, "tn-cancel"))
+            .when_some(detail.clone(), |dialog, text| dialog.description(text))
+            .footer(DialogFooter::new().flex_wrap().child(cancel).child(confirm))
+            // AlertDialog вызывает on_ok по Enter даже при фокусе на отмене.
+            // Закрываем окно один раз и сразу возвращаем фокус вызывающей кнопке.
             .on_ok(move |_, w, cx| {
-                accepted(w, cx);
-                true
+                if focus.is_focused(w) {
+                    activate(w, cx);
+                } else {
+                    w.close_dialog(cx);
+                }
+                false
             })
     });
 }

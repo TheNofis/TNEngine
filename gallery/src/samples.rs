@@ -5,6 +5,17 @@ use tnengine::{
     prelude::*,
 };
 
+fn confirm_save(w: &mut Window, cx: &mut App) {
+    ui::confirm_with(
+        tr(cx, "gallery-confirm-save"),
+        Some(tr(cx, "gallery-sample-detail")),
+        |cx| ui::button("gallery-save", tr(cx, "gallery-save"), cx).primary(),
+        w,
+        cx,
+        |w, cx| ui::notify(tr(cx, "gallery-saved"), w, cx),
+    );
+}
+
 impl Gallery {
     pub(super) fn customize_button(&self, cx: &Context<Self>) -> Button {
         ui::button("customize-button", tr(cx, "gallery-customize-button"), cx)
@@ -34,11 +45,7 @@ impl Gallery {
                 };
                 button.on_click(cx.listener(move |this, _, w, cx| match key {
                     "gallery-notify" => ui::notify(tr(cx, "gallery-saved"), w, cx),
-                    "gallery-dialog" => {
-                        ui::confirm(tr(cx, "gallery-confirm-save"), w, cx, |w, cx| {
-                            ui::notify(tr(cx, "gallery-saved"), w, cx)
-                        })
-                    }
+                    "gallery-dialog" => confirm_save(w, cx),
                     _ => this.open_page(Page::Settings, w, cx),
                 }))
             }),
@@ -60,9 +67,16 @@ impl Gallery {
                 ui::button("delete", tr(cx, "gallery-delete"), cx)
                     .danger()
                     .on_click(|_, w, cx| {
-                        ui::confirm(tr(cx, "gallery-question"), w, cx, |w, cx| {
-                            ui::notify(tr(cx, "gallery-confirmed"), w, cx)
-                        })
+                        ui::confirm_with(
+                            tr(cx, "gallery-question"),
+                            Some(tr(cx, "gallery-sample-detail")),
+                            |cx| {
+                                ui::button("gallery-delete", tr(cx, "gallery-delete"), cx).danger()
+                            },
+                            w,
+                            cx,
+                            |w, cx| ui::notify(tr(cx, "gallery-confirmed"), w, cx),
+                        )
                     }),
                 ".danger()",
             ),
@@ -183,11 +197,7 @@ impl Gallery {
                     .child(
                         ui::button("confirmation", tr(cx, "gallery-dialog"), cx)
                             .icon(IconName::MessageSquare)
-                            .on_click(|_, w, cx| {
-                                ui::confirm(tr(cx, "gallery-confirm-save"), w, cx, |w, cx| {
-                                    ui::notify(tr(cx, "gallery-saved"), w, cx)
-                                })
-                            }),
+                            .on_click(|_, w, cx| confirm_save(w, cx)),
                     ),
             )
     }

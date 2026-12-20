@@ -297,7 +297,16 @@ pub fn page(cx: &App, extra: impl IntoElement) -> Div {
         );
     let reset = ui::button("tn-reset", tr(cx, "tn-reset"), cx)
         .icon(IconName::RotateCcw)
-        .on_click(|_, w, cx| ui::confirm(tr(cx, "tn-reset-question"), w, cx, reset_preferences));
+        .on_click(|_, w, cx| {
+            ui::confirm_with(
+                tr(cx, "tn-reset-question"),
+                Some(tr(cx, "tn-reset-detail")),
+                |cx| ui::button("reset", tr(cx, "tn-reset-action"), cx).danger(),
+                w,
+                cx,
+                reset_preferences,
+            )
+        });
     let body = ui::column(cx)
         .w_full()
         .when_some(session.notice, |s, key| {
