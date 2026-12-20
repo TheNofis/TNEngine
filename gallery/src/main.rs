@@ -1,9 +1,11 @@
 //! Интерактивная галерея TNEngine.
+mod navigation;
 mod samples;
 
+use navigation::{FindSection, Page};
 use tnengine::{
     components::scroll::ScrollableElement,
-    gpui::{self, FontWeight},
+    gpui::{self, FocusHandle, KeyBinding, Pixels},
     prelude::*,
 };
 
@@ -18,54 +20,51 @@ fn main() -> gpui::Result<()> {
         .version(env!("CARGO_PKG_VERSION"))
         .theme(Theme::new().accent(Accent::Teal).mode(ThemeMode::Dark))
         .size(1100., 760.)
-        .min_size(690., 490.);
+        .min_size(375., 360.);
     for (lang, ftl) in LOCALES {
         app = app.locale(lang, ftl);
     }
     app.run(Gallery::new)
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Page {
-    Controls,
-    Fields,
-    Feedback,
-    Foundation,
-    Layout,
-    Settings,
+/// Все пороги примеров привязаны к оставшемуся после навигации месту.
+#[derive(Clone, Copy)]
+struct Layout {
+    compact: bool,
+    rail: Pixels,
+    inset: Pixels,
+    content: Pixels,
 }
 
-impl Page {
-    const ALL: [Self; 6] = [
-        Self::Controls,
-        Self::Fields,
-        Self::Feedback,
-        Self::Foundation,
-        Self::Layout,
-        Self::Settings,
-    ];
-    fn info(self) -> (IconName, &'static str, &'static str) {
-        use IconName as I;
-        match self {
-            Self::Controls => (
-                I::MousePointerClick,
-                "gallery-controls",
-                "gallery-controls-desc",
-            ),
-            Self::Fields => (I::TextCursorInput, "gallery-fields", "gallery-fields-desc"),
-            Self::Feedback => (I::Bell, "gallery-feedback", "gallery-feedback-desc"),
-            Self::Foundation => (
-                I::SwatchBook,
-                "gallery-foundation",
-                "gallery-foundation-desc",
-            ),
-            Self::Layout => (I::Columns2, "gallery-layout", "gallery-layout-desc"),
-            Self::Settings => (I::Settings, "tn-settings", "tn-settings-hint"),
+impl Layout {
+    const MAX_WIDTH: Pixels = px(1120.);
+
+    fn new(width: Pixels, t: ui::Tokens) -> Self {
+        let compact = width < px(860.).max(t.body * 53.);
+        let rail = if compact {
+            (t.control + px(18.)).max(px(60.))
+        } else {
+            (t.body * 13.).max(px(220.))
+        };
+        let inset = if width < px(540.) {
+            px(12.)
+        } else if compact {
+            px(20.)
+        } else {
+            ((width - rail) / 26.).clamp(px(24.), px(44.))
+        };
+        let content = (width - rail - inset * 2.).clamp(px(0.), Self::MAX_WIDTH);
+        Self {
+            compact,
+            rail,
+            inset,
+            content,
         }
     }
 }
 
 struct Gallery {
+    focus: FocusHandle,
     page: Page,
     search: Entity<InputState>,
     name: Entity<InputState>,
@@ -76,6 +75,14 @@ struct Gallery {
 
 impl Gallery {
     fn new(w: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        focus.focus(w, cx);
+        let shortcut = if cfg!(target_os = "macos") {
+            "cmd-k"
+        } else {
+            "ctrl-k"
+        };
+        cx.bind_keys([KeyBinding::new(shortcut, FindSection, Some("Gallery"))]);
         let search = cx.new(|cx| InputState::new(w, cx).placeholder(tr(cx, "gallery-search")));
         let name = cx.new(|cx| InputState::new(w, cx).placeholder(tr(cx, "gallery-untitled")));
         cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
@@ -94,6 +101,7 @@ impl Gallery {
         })
         .detach();
         Self {
+            focus,
             page: Page::Controls,
             search,
             name,
@@ -103,64 +111,28 @@ impl Gallery {
         }
     }
 
-    fn nav(&self, compact: bool, cx: &mut Context<Self>) -> gpui::Div {
+    fn body(&self, layout: Layout, cx: &mut Context<Self>) -> gpui::Div {
         let t = tokens(cx);
-        let brand = ui::row(cx)
-            .h(px(38.))
-            .px_2()
+        let (_, key, desc) = self.page.info();
+        let content = ui::column(cx)
+            .w_full()
+            .min_w_0()
+            .max_w(Layout::MAX_WIDTH)
+            .gap(t.padding + t.gap)
+            .flex_shrink_0()
             .child(
-                Icon::new(IconName::Component)
-                    .text_color(t.colors.accent)
-                    .size(px(26.)),
-            )
-            .when(!compact, |s| {
-                s.child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(t.heading)
-                        .child("TNEngine"),
-                )
-            });
-        let mut sidebar = layout::sidebar(cx)
-            .gap_1()
-            .px(px(12.))
-            .when(compact, |s| s.items_center())
-            .child(brand)
-            .child(div().h(t.padding));
-        for page in Page::ALL {
-            if page == Page::Settings {
-                sidebar = sidebar
-                    .child(div().flex_1())
-                    .child(ui::divider(cx))
-                    .child(div().h(t.gap));
-            }
-            let (icon, key, _) = page.info();
-            let selected = self.page == page;
-            let item = if compact {
-                ui::icon_button(key, icon, tr(cx, key), cx)
-                    .aria_selected(selected)
-                    .when(selected, |s| {
-                        s.bg(t.colors.selected).text_color(t.colors.accent)
-                    })
-            } else {
-                layout::nav_item(key, icon, tr(cx, key), selected, cx)
-            };
-            sidebar = sidebar.child(item.on_click(cx.listener(move |this, _, _, cx| {
-                this.page = page;
-                cx.notify();
-            })));
-        }
-        sidebar
-    }
-
-    fn body(&self, cx: &mut Context<Self>) -> gpui::Div {
+                ui::column(cx)
+                    .gap_1()
+                    .child(ui::title(tr(cx, key), cx))
+                    .child(div().text_color(t.colors.muted).child(tr(cx, desc))),
+            );
         match self.page {
-            Page::Controls => self.controls(cx),
-            Page::Fields => self.fields(cx),
-            Page::Feedback => self.feedback(cx),
-            Page::Foundation => samples::foundation(cx),
-            Page::Layout => self.layout_sample(cx),
-            Page::Settings => settings::page(
+            Page::Controls => content.child(self.controls(cx)),
+            Page::Fields => content.child(self.fields(cx)),
+            Page::Feedback => content.child(self.feedback(cx)),
+            Page::Foundation => content.child(samples::foundation(layout.content, cx)),
+            Page::Layout => content.child(self.layout_sample(layout.content, cx)),
+            Page::Settings => content.child(settings::page(
                 cx,
                 ui::column(cx)
                     .child(ui::divider(cx))
@@ -170,7 +142,7 @@ impl Gallery {
                         tr(cx, "gallery-show-labels"),
                         cx,
                     )),
-            ),
+            )),
         }
     }
 }
@@ -178,63 +150,16 @@ impl Gallery {
 impl Render for Gallery {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = tokens(cx);
-        let compact = w.viewport_size().width < px(860.);
-        let inset = if compact { px(20.) } else { px(36.) };
-        let switch = if t.dark {
-            IconName::Sun
-        } else {
-            IconName::Moon
-        };
-        let next = if t.dark { "tn-light" } else { "tn-dark" };
-        let (_, key, desc) = self.page.info();
-        let top = ui::row(cx)
-            .justify_between()
-            .px(inset)
-            .h(px(66.))
-            .flex_shrink_0()
-            .border_b_1()
-            .border_color(t.colors.border)
-            .child(
-                ui::row(cx)
-                    .child(
-                        div()
-                            .text_color(t.colors.muted)
-                            .child(tr(cx, "gallery-name")),
-                    )
-                    .child(
-                        Icon::new(IconName::ChevronRight)
-                            .small()
-                            .text_color(t.colors.muted),
-                    )
-                    .child(div().font_weight(FontWeight::MEDIUM).child(tr(cx, key))),
-            )
-            .child(
-                ui::icon_button("mode-toggle", switch, tr(cx, next), cx).on_click(
-                    move |_, w, cx| {
-                        update_preferences(w, cx, |p| {
-                            p.theme.mode = if t.dark {
-                                ThemeMode::Light
-                            } else {
-                                ThemeMode::Dark
-                            }
-                        })
-                    },
-                ),
-            );
+        let viewport = w.viewport_size();
+        let layout = Layout::new(viewport.width, t);
         let content = ui::column(cx)
-            .px(inset)
-            .py(px(26.))
-            .gap(px(24.))
+            .items_center()
+            .px(layout.inset)
+            .py(layout.inset.min(px(24.)))
             .w_full()
             .flex_shrink_0()
-            .child(
-                ui::column(cx)
-                    .gap_1()
-                    .child(ui::title(tr(cx, key), cx))
-                    .child(div().text_color(t.colors.muted).child(tr(cx, desc))),
-            )
-            .child(self.body(cx));
-        let body = layout::page(cx).child(top).child(
+            .child(self.body(layout, cx));
+        let body = layout::page(cx).child(self.toolbar(layout, w, cx)).child(
             div()
                 .id(("page", self.page as usize))
                 .flex_1()
@@ -242,22 +167,53 @@ impl Render for Gallery {
                 .child(content)
                 .overflow_y_scrollbar(),
         );
-        layout::split(
-            if compact { px(76.) } else { px(224.) },
-            self.nav(compact, cx),
-            body,
-            cx,
-        )
+        layout::split(layout.rail, self.nav(layout, viewport.height, cx), body, cx)
+            .key_context("Gallery")
+            .track_focus(&self.focus)
+            .on_action(cx.listener(|this, _: &FindSection, w, cx| this.find_section(w, cx)))
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use tnengine::core::i18n::Catalog;
+
     #[test]
     fn translations_cover_gallery_and_engine() {
-        let catalog = tnengine::core::i18n::Catalog::new(&super::LOCALES).unwrap();
-        for lang in catalog.languages() {
-            assert_eq!(catalog.missing(lang), Vec::<&str>::new());
+        let mut catalog = Catalog::new(&LOCALES).unwrap();
+        for lang in ["ru", "en"] {
+            assert!(catalog.missing(lang).is_empty());
+            catalog.select(Some(lang));
+            for page in Page::ALL {
+                let (_, name, desc) = page.info();
+                for key in [name, desc] {
+                    assert_ne!(catalog.text(key), key);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn layout_keeps_usable_width_at_every_scale() {
+        for density in [Density::Compact, Density::Normal, Density::Comfortable] {
+            for font_size in 12..=20 {
+                let t = ui::Tokens::resolve(
+                    Theme {
+                        density,
+                        font_size,
+                        ..Theme::default()
+                    },
+                    true,
+                );
+                for width in [375., 451., 540., 690., 859., 860., 1024., 1100., 1920.] {
+                    let layout = Layout::new(px(width), t);
+                    assert!(layout.content >= px(280.));
+                    assert!(layout.content <= Layout::MAX_WIDTH);
+                    assert!(layout.rail + layout.inset * 2. + layout.content <= px(width + 0.01));
+                    assert!(layout.rail >= t.control + px(16.));
+                }
+            }
         }
     }
 }

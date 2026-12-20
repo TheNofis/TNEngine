@@ -10,3 +10,6 @@ workspace = true
 
 [dependencies]
 tnengine.workspace = true
+
+# Макрос actions! разворачивает абсолютные пути ::gpui.
+gpui.workspace = true

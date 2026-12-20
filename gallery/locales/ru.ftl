@@ -55,3 +55,6 @@ gallery-view-settings = Изменить настройки
 gallery-copy = Скопировать цвет
 gallery-copied = Цвет скопирован
 gallery-empty-detail = Здесь появятся ваши проекты.
+gallery-library = Компоненты
+gallery-system = Дизайн
+gallery-search-help = Введите название раздела или примера.

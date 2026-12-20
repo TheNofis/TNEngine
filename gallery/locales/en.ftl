@@ -55,3 +55,6 @@ gallery-view-settings = Edit settings
 gallery-copy = Copy color
 gallery-copied = Color copied
 gallery-empty-detail = Your projects will appear here.
+gallery-library = Components
+gallery-system = Design
+gallery-search-help = Type the name of a section or example.

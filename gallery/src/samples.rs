@@ -1,6 +1,6 @@
 use super::{Gallery, Page};
 use tnengine::{
-    gpui::{App, ClipboardItem, Div, Hsla},
+    gpui::{App, ClipboardItem, Div, Hsla, Pixels},
     prelude::*,
 };
 
@@ -117,7 +117,7 @@ impl Gallery {
             .gap(tokens(cx).padding)
             .child(ui::field(
                 tr(cx, "gallery-name-field"),
-                ui::input(&self.name, cx),
+                ui::input(&self.name, cx).aria_label(tr(cx, "gallery-name-field")),
                 cx,
             ))
             .child(settings::switch_row(
@@ -154,7 +154,7 @@ impl Gallery {
             );
         ui::column(cx)
             .gap(tokens(cx).padding)
-            .child(ui::search(&self.search, cx))
+            .child(ui::search(&self.search, cx).aria_label(tr(cx, "gallery-search")))
             .child(results)
             .child(ui::divider(cx))
             .child(ui::heading(tr(cx, "gallery-examples"), cx))
@@ -229,7 +229,7 @@ impl Gallery {
             )
     }
 
-    pub(super) fn layout_sample(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn layout_sample(&self, width: Pixels, cx: &mut Context<Self>) -> Div {
         let controls = ui::row(cx).flex_wrap().children(
             [(false, "gallery-one"), (true, "gallery-two")]
                 .into_iter()
@@ -268,22 +268,34 @@ impl Gallery {
             ))
             .child(ui::caption(tr(cx, "gallery-detail"), cx));
         let content = if self.split {
-            let side = layout::sidebar(cx).children(
-                [
-                    (false, "gallery-inbox", IconName::Inbox),
-                    (true, "gallery-archive", IconName::Archive),
-                ]
-                .into_iter()
-                .map(|(archive, key, icon)| {
-                    layout::nav_item(key, icon, tr(cx, key), self.archive == archive, cx).on_click(
-                        cx.listener(move |this, _, _, cx| {
+            let compact = width < tokens(cx).body * 26.;
+            let side = layout::sidebar(cx)
+                .when(compact, |s| s.items_center().px_2())
+                .children(
+                    [
+                        (false, "gallery-inbox", IconName::Inbox),
+                        (true, "gallery-archive", IconName::Archive),
+                    ]
+                    .into_iter()
+                    .map(|(archive, key, icon)| {
+                        let selected = self.archive == archive;
+                        let button = if compact {
+                            ui::icon_button(key, icon, tr(cx, key), cx)
+                                .aria_selected(selected)
+                                .when(selected, |s| {
+                                    s.bg(tokens(cx).colors.selected)
+                                        .text_color(tokens(cx).colors.accent)
+                                })
+                        } else {
+                            layout::nav_item(key, icon, tr(cx, key), selected, cx)
+                        };
+                        button.on_click(cx.listener(move |this, _, _, cx| {
                             this.archive = archive;
                             cx.notify();
-                        }),
-                    )
-                }),
-            );
-            layout::split(px(190.), side, detail, cx)
+                        }))
+                    }),
+                );
+            layout::split(if compact { px(64.) } else { px(190.) }, side, detail, cx)
         } else {
             layout::page(cx).child(detail)
         };
@@ -308,10 +320,13 @@ fn hex(color: Hsla) -> String {
     format!("#{r:02X}{g:02X}{b:02X}")
 }
 
-pub(super) fn foundation(cx: &App) -> Div {
+pub(super) fn foundation(width: Pixels, cx: &App) -> Div {
     let t = tokens(cx);
     let c = t.colors;
-    let swatches = ui::row(cx).flex_wrap().gap(t.padding).children(
+    let cols = ((width + t.padding) / (t.body * 10. + t.padding))
+        .floor()
+        .clamp(1., 5.) as u16;
+    let swatches = div().grid().grid_cols(cols).gap(t.padding).children(
         [
             ("background", c.background),
             ("surface", c.surface),
@@ -330,7 +345,7 @@ pub(super) fn foundation(cx: &App) -> Div {
         .map(|(label, color)| {
             let value = hex(color);
             ui::column(cx)
-                .w(px(150.))
+                .min_w_0()
                 .gap_1()
                 .child(
                     div()
