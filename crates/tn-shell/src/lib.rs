@@ -1,5 +1,6 @@
 //! Оболочка приложения и стандартные компоновки TNEngine.
 mod application;
+pub mod jobs;
 pub mod layout;
 mod runtime;
 

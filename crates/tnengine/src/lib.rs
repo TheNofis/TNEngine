@@ -1,6 +1,7 @@
 //! TNEngine — фреймворк для нативных приложений TheNofis.
 pub use tn_core as core;
 pub use tn_shell as shell;
+pub use tn_shell::jobs;
 pub use tn_ui as ui;
 pub use tn_ui::{assets, components, gpui};
 
@@ -16,6 +17,7 @@ pub mod prelude {
         Accent, Density, Palette, Preferences, Theme, ThemeMode, i18n::FluentArgs,
     };
     pub use crate::gpui::{App, Context, Entity, Window, div, prelude::*, px};
+    pub use crate::jobs::{Job, JobState, Worker};
     pub use crate::shell::{
         Application, Session, layout, preferences, reset_preferences, settings, update_preferences,
     };

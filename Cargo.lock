@@ -6178,11 +6178,14 @@ dependencies = [
 name = "tn-shell"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
  "gpui",
  "gpui-component",
  "gpui-kit-assets",
  "gpui_platform",
  "log",
+ "smol",
+ "tempfile",
  "tn-core",
  "tn-ui",
 ]
