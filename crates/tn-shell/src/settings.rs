@@ -154,11 +154,18 @@ pub fn accent_picker(cx: &App) -> Div {
             .child(sample)
             .on_click(move |_, w, cx| update_preferences(w, cx, |p| p.theme.accent = accent))
     });
-    ui::setting_row(
-        tr(cx, "tn-accent"),
-        ui::row(cx).flex_wrap().children(buttons),
-        cx,
-    )
+    // В узком окне сжимаем промежутки до компактных 6 px, сохраняя
+    // размер каждой кнопки и обычный отступ при достаточной ширине.
+    let count = buttons.len() as f32;
+    let colors = ui::row(cx)
+        .w(t.control * count + t.gap * (count - 1.))
+        .max_w_full()
+        .min_w_0()
+        .gap_x(px(6.))
+        .justify_between()
+        .flex_wrap()
+        .children(buttons);
+    ui::setting_row(tr(cx, "tn-accent"), colors, cx)
 }
 
 /// Языки из подключённых каталогов. Дополнительные языки обозначаются тегом.

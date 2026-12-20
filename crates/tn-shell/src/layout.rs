@@ -44,7 +44,7 @@ pub fn nav_item(
     cx: &App,
 ) -> gpui_component::button::Button {
     use gpui_component::{
-        Icon, Sizable,
+        Icon, Selectable,
         button::{Button, ButtonVariants},
     };
     let label = label.into();
@@ -59,14 +59,16 @@ pub fn nav_item(
         .w_full()
         .h(t.control + t.gap)
         .accessibility_label(label.clone())
+        .selected(selected)
         .aria_selected(selected)
         .tab_stop(true)
         .child(
             tn_ui::row(cx)
                 .w_full()
+                .gap(t.gap + gpui::px(3.))
                 .text_color(color)
-                .child(Icon::new(icon).small())
-                .child(div().truncate().child(label)),
+                .child(Icon::new(icon).size(t.body + gpui::px(2.)))
+                .child(div().min_w_0().truncate().child(label)),
         );
     if selected {
         button = button.bg(t.colors.selected);

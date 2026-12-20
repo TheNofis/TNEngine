@@ -171,6 +171,8 @@ pub fn apply_theme(mut theme: Theme, window: &mut Window, cx: &mut App) {
         base.radius = t.radius;
         base.radius_lg = t.panel_radius;
         base.font_size = t.body;
+        // В окне шириной 375 px по краям уведомления остаётся по 16 px.
+        base.notification.width = px(343.);
         base.motion = Default::default();
         if !t.animations {
             base.motion.duration_fast = Duration::ZERO;

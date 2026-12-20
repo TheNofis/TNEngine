@@ -133,7 +133,7 @@ pub fn setting_row(label: impl Into<SharedString>, control: impl IntoElement, cx
         .justify_between()
         .flex_wrap()
         .py(tokens(cx).gap)
-        .child(div().flex_shrink_0().child(label.into()))
+        .child(div().max_w_full().min_w_0().child(label.into()))
         .child(control)
 }
 
