@@ -2,10 +2,10 @@
 //!
 //! Владелец хранит `Entity<Job<T, E>>` и наблюдает за ней через `cx.observe`.
 //! Для повторного запуска передавайте фабрику, захватывающую снимок входных данных.
-//! Удаление сущности отменяет текущий запуск. Блокирующий код должен сам проверять
+//! Удаление сущности и штатный выход отменяют текущий запуск. Блокирующий код должен сам проверять
 //! [`Worker::is_cancelled`] между порциями работы и перед записью результата.
 use futures_util::{FutureExt, future::BoxFuture};
-use gpui::{AppContext, Context, Task};
+use gpui::{AppContext, Context, Subscription, Task};
 use smol::channel;
 use std::{
     io,
@@ -55,7 +55,9 @@ impl Worker {
 
 struct Active {
     cancelled: Arc<AtomicBool>,
+    _background: Task<()>,
     _driver: Task<()>,
+    _on_quit: Subscription,
 }
 
 impl Drop for Active {
@@ -130,13 +132,28 @@ impl<T: Send + 'static, E: Send + 'static> Job<T, E> {
             cancelled: cancelled.clone(),
             progress: progress.clone(),
         };
-        let result = cx.background_spawn(async move {
+        // Задача принадлежит Active напрямую. При закрытии приложения отмена
+        // не зависит от того, успеет ли главный поток ещё раз опросить driver.
+        let (complete, result) = channel::bounded(1);
+        let background = cx.background_spawn(async move {
             let result = AssertUnwindSafe(async move { work(worker).await })
                 .catch_unwind()
                 .await;
+            let _ = complete.try_send(result);
             // Копия Worker у вызывающего кода не должна задерживать завершение.
             progress.close();
-            result
+        });
+        let stopped = result.clone();
+        let on_quit = cx.on_app_quit(move |job, _| {
+            if job.active.take().is_some() {
+                job.state = JobState::Cancelled;
+            }
+            // Канал закрывается при освобождении future, в том числе Child
+            // с kill_on_drop. Блокирующий вызов в пуле может завершиться позже.
+            let stopped = stopped.clone();
+            async move {
+                let _ = stopped.recv().await;
+            }
         });
         let token = cancelled.clone();
         let driver = cx.spawn(async move |owner, cx| {
@@ -151,7 +168,9 @@ impl<T: Send + 'static, E: Send + 'static> Job<T, E> {
                     }
                 });
             }
-            let outcome = result.await;
+            let Ok(outcome) = result.recv().await else {
+                return;
+            };
             if token.load(Ordering::Acquire) {
                 return;
             }
@@ -170,7 +189,9 @@ impl<T: Send + 'static, E: Send + 'static> Job<T, E> {
         });
         self.active = Some(Active {
             cancelled,
+            _background: background,
             _driver: driver,
+            _on_quit: on_quit,
         });
         cx.notify();
     }
@@ -204,7 +225,8 @@ impl<T: Send + 'static, E: Send + 'static> Job<T, E> {
 
 impl Job<ExitStatus, io::Error> {
     /// Запускает дочерний процесс без оболочки с закрытыми стандартными потоками.
-    /// Отмена завершает прямой дочерний процесс. Ненулевой код возвращается как ошибка.
+    /// Отмена и штатный выход завершают прямой дочерний процесс.
+    /// Ненулевой код возвращается как ошибка.
     pub fn start_process(
         &mut self,
         cx: &mut Context<Self>,

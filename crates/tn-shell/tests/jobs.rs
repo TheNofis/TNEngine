@@ -103,7 +103,19 @@ async fn scenarios(cx: &mut AsyncApp) {
     )
     .await;
     let temp = tempfile::tempdir().unwrap();
-    let pid_path = temp.path().join("child.pid");
+    let child = start_child(&process, temp.path(), cx).await;
+    process.update(cx, |p, cx| p.cancel(cx));
+    while child.exists() {
+        Timer::after(Duration::from_millis(5)).await;
+    }
+}
+
+async fn start_child(
+    process: &Entity<Job<std::process::ExitStatus, std::io::Error>>,
+    dir: &std::path::Path,
+    cx: &mut AsyncApp,
+) -> std::path::PathBuf {
+    let pid_path = dir.join("child.pid");
     let file = pid_path.clone();
     process.update(cx, |p, cx| {
         p.start_process(cx, move || {
@@ -124,10 +136,56 @@ async fn scenarios(cx: &mut AsyncApp) {
     };
     let child = std::path::PathBuf::from(format!("/proc/{pid}"));
     assert!(child.exists());
-    process.update(cx, |p, cx| p.cancel(cx));
-    while child.exists() {
-        Timer::after(Duration::from_millis(5)).await;
-    }
+    child
+}
+
+#[test]
+fn quitting_cancels_a_job_owned_by_an_application_service() {
+    let stopped = Rc::new(Cell::new(false));
+    let result = stopped.clone();
+    let temp = tempfile::tempdir().unwrap();
+    gpui_platform::headless()
+        .with_quit_mode(QuitMode::Explicit)
+        .run(move |cx| {
+            cx.spawn(async move |cx| {
+                let process = cx.new(|_| Job::default());
+                let child = smol::future::or(
+                    async { Some(start_child(&process, temp.path(), cx).await) },
+                    async {
+                        Timer::after(Duration::from_secs(5)).await;
+                        None
+                    },
+                )
+                .await;
+                cx.update(|cx| {
+                    if let Some(child) = child {
+                        // Системный сервис может удерживать сущность после закрытия окна.
+                        cx.on_app_quit(move |_| {
+                            let process = process.clone();
+                            let child = child.clone();
+                            let result = result.clone();
+                            async move {
+                                for _ in 0..50 {
+                                    if !child.exists() {
+                                        result.set(true);
+                                        break;
+                                    }
+                                    Timer::after(Duration::from_millis(2)).await;
+                                }
+                                drop(process);
+                            }
+                        })
+                        .detach();
+                    }
+                    cx.quit();
+                });
+            })
+            .detach();
+        });
+    assert!(
+        stopped.get(),
+        "Дочерний процесс пережил завершение программы"
+    );
 }
 
 #[test]
