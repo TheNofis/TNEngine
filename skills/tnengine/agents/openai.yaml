@@ -1,0 +1,4 @@
+interface:
+  display_name: "TNEngine"
+  short_description: "Создание и развитие приложений TNEngine на Rust и GPUI"
+  default_prompt: "Используй $tnengine для создания приложения с настройками, локализацией и общей архитектурой."

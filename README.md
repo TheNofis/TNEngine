@@ -21,3 +21,5 @@ cargo test -p tn-core
 Исходники используют Rust 2024. Версии GPUI и компонентов зафиксированы в корневом Cargo.toml.
 
 [Архитектурный стандарт](docs/architecture.md)
+
+Подробности находятся в [архитектурном стандарте](docs/architecture.md), [совместимости](docs/compatibility.md), [дизайн-системе](DESIGN.md), [шаблоне](templates/starter) и [$tnengine](skills/tnengine/SKILL.md).
