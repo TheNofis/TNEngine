@@ -5,8 +5,8 @@ use gpui::{
     AnyWindowHandle, AppContext, AsyncApp, Context, FocusHandle, IntoElement, KeyUpEvent,
     Keystroke, PlatformInput, QuitMode, Render, Window,
 };
-use gpui_component::{Root, Selectable, WindowExt};
-use std::{cell::Cell, rc::Rc};
+use gpui_component::{Root, Selectable, WindowExt, notification::Notification};
+use std::{cell::Cell, rc::Rc, time::Duration};
 use tn_core::{Theme, i18n::Catalog};
 use tn_ui::{self as ui, Translations};
 
@@ -67,6 +67,16 @@ fn enter_respects_cancel_and_returns_to_the_trigger() {
                 draw(window, cx);
                 window.update(cx, |_, w, cx| first.focus(w, cx)).unwrap();
                 press("left", window, cx);
+                let warning = window
+                    .update(cx, |_, w, cx| {
+                        w.push_notification(Notification::warning("Read only").autohide(false), cx);
+                        let warning = w.notifications(cx)[0].entity_id();
+                        ui::notify("Added", w, cx);
+                        ui::notify("Saved", w, cx);
+                        assert_eq!(w.notifications(cx).len(), 2);
+                        warning
+                    })
+                    .unwrap();
                 let accepted = Rc::new(Cell::new(0));
                 for (keys, total) in [
                     (&["enter"][..], 0),
@@ -96,10 +106,26 @@ fn enter_respects_cancel_and_returns_to_the_trigger() {
                         .unwrap();
                     assert_eq!(accepted.get(), total, "{keys:?}");
                 }
+                // GPUI убирает уведомление из списка после завершения перехода.
+                for _ in 0..50 {
+                    if window
+                        .update(cx, |_, w, cx| w.notifications(cx).len())
+                        .unwrap()
+                        == 1
+                    {
+                        break;
+                    }
+                    cx.background_executor()
+                        .timer(Duration::from_millis(20))
+                        .await;
+                }
                 press("right", window, cx);
                 window
-                    .update(cx, |_, w, _| {
+                    .update(cx, |_, w, cx| {
                         assert!(first.is_focused(w));
+                        let remaining = w.notifications(cx);
+                        assert_eq!(remaining.len(), 1);
+                        assert_eq!(remaining[0].entity_id(), warning);
                         w.remove_window();
                     })
                     .unwrap();

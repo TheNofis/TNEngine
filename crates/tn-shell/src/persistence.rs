@@ -1,7 +1,9 @@
 //! Последовательное сохранение предпочтений. Начатую запись нельзя отменять
 //! при следующем изменении, поскольку старый файл мог бы заменить новый.
 use crate::{SaveState, Session};
-use gpui::{AnyWindowHandle, App, AppContext, SharedString, Window};
+use gpui::{
+    AnyWindowHandle, App, AppContext, Display, Empty, IntoElement, SharedString, Styled, Window,
+};
 use gpui_component::{WindowExt, notification::Notification};
 use smol::channel::{self, Sender};
 use std::io;
@@ -33,7 +35,13 @@ impl Notice {
             Self::Recovered | Self::ReadOnly => Notification::warning(message),
         };
         // У окна одно актуальное сообщение о настройках, даже при серии правок.
-        window.push_notification(notification.id::<Self>(), cx);
+        let notification = notification.id::<Self>().content(|note, w, cx| {
+            // GPUI рисует уведомления поверх диалогов. Пока открыт диалог,
+            // освобождаем место и сохраняем предупреждение на странице настроек.
+            note.style().display = w.has_active_dialog(cx).then_some(Display::None);
+            Empty.into_any_element()
+        });
+        window.push_notification(notification, cx);
         cx.global_mut::<Session>().notice_window = Some(window.window_handle());
     }
 

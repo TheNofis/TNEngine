@@ -244,6 +244,7 @@ impl Gallery {
         if w.has_active_dialog(cx) {
             return;
         }
+        ui::dismiss_message(w, cx);
         let state = cx.new(|cx| CommandState::new(w, cx));
         let initial_focus = Cell::new(true);
         let view = cx.weak_entity();

@@ -267,12 +267,19 @@ pub fn state_view(state: State, detail: impl Into<SharedString>, cx: &App) -> Di
         .child(caption(detail, cx).text_center())
 }
 
-/// Краткое сообщение в слое уведомлений корневого окна.
+struct Message;
+
+/// Краткое сообщение о результате действия. Следующий вызов в том же окне
+/// заменяет предыдущее сообщение. Для независимых уведомлений со своими
+/// действиями используйте `WindowExt::push_notification`.
 pub fn notify(message: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
-    window.push_notification(
-        Notification::new().icon(IconName::Info).message(message),
-        cx,
-    );
+    window.push_notification(Notification::info(message).id::<Message>(), cx);
+}
+
+/// Убирает сообщение [`notify`] перед открытием диалога. Другие уведомления
+/// окна, включая предупреждения о записи настроек, остаются на месте.
+pub fn dismiss_message(window: &mut Window, cx: &mut App) {
+    window.remove_notification::<Message>(cx);
 }
 
 /// Запрашивает подтверждение. Обработчик вызывается только при положительном ответе.
@@ -305,6 +312,7 @@ pub fn confirm_with(
     cx: &mut App,
     accepted: impl Fn(&mut Window, &mut App) + 'static,
 ) {
+    dismiss_message(window, cx);
     let question = question.into();
     let action_focus = cx.focus_handle();
     let finish = Rc::new(move |w: &mut Window, cx: &mut App| {
