@@ -1,21 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="500" viewBox="0 0 1200 500" color="#68DDC6">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="500" viewBox="0 0 1200 500">
   <defs>
     <linearGradient id="sky" x2="0" y2="1">
       <stop stop-color="#132641"/>
-      <stop offset=".76" stop-color="currentColor"/>
-      <stop offset="1" stop-color="#fcedb7"/>
+      <stop offset="1" stop-color="#132641" stop-opacity="0"/>
     </linearGradient>
     <radialGradient id="glow">
       <stop stop-color="#fff5c3" stop-opacity=".85"/>
       <stop offset="1" stop-color="#ffedba" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="lake" x2=".15" y2="1">
-      <stop stop-color="currentColor"/>
+      <stop stop-color="#0e263f" stop-opacity="0"/>
       <stop offset="1" stop-color="#0e263f"/>
     </linearGradient>
     <linearGradient id="mount" x2=".1" y2="1">
       <stop stop-color="#1b3653"/>
-      <stop offset="1" stop-color="currentColor"/>
+      <stop offset="1" stop-color="#1b3653" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="slope" x2="0" y2="1">
       <stop stop-color="#0d1934"/>
@@ -42,7 +41,8 @@
     <path id="star" d="M-6 0-1-1 0-7 1-1 6 0 1 1 0 7-1 1Z"/>
   </defs>
 
-  <path fill="url(#sky)" d="M0 0H1200V326H0Z"/>
+  <path fill="currentColor" d="M0 0h1200v500H0Z"/>
+  <path fill="url(#sky)" d="M0 0H1200V248H0Z"/>
   <circle cx="717" cy="180" r="248" fill="url(#glow)"/>
   <g fill="#f3ffff">
     <g opacity=".8">
@@ -69,7 +69,7 @@
   <path fill="#e1fff6" opacity=".6" d="m329 110 34 21 12-3 77 63-41-18-20-17 1 12-31-23-23 4 9-11-19-3 4-6-29 13Zm723 7-61 55-31-12-48 38 49-18-2 13 32-19 7 7 19-17-4 16 32-39 21 2Z"/>
   <path fill="#0c2847" opacity=".38" d="m0 155 102-8 168 17 58-54-12 44-50 47 81-39-29 29 47-12 85 81 179 36 83 21H0Zm1200 7-106-21-42-24 34 68-29-12-13 34-32 10-46 48-191 42 425 16Z"/>
   <path fill="url(#slope)" d="M0 129 98 173l52 24 54 7 75 37 74 8 37 21 84 14 71 26 70 9H0Zm1200 16-109 42-46 36-49 14-58 30-45 5-76 34-168 13h551Z"/>
-  <path fill="currentColor" opacity=".36" d="m189 310 158-14 228 8 109-7 51 9 180-15 76 18 143 14H12Z"/>
+  <path fill="#d2fff5" opacity=".2" d="m189 310 158-14 228 8 109-7 51 9 180-15 76 18 143 14H12Z"/>
   <path fill="url(#lake)" d="M0 318h1200v182H0Z"/>
   <path fill="#182d4b" opacity=".45" d="M0 318h581L443 338l-76 4 92 3-78 7 100 8-246 24 138 8-204 31 165 44L0 497Zm1200 0H792l136 14-38 6 179 18-88 4 61 13-118 6 144 20-204 43 173 35 163 18Z"/>
   <path fill="#fff6ca" d="M646 318h147l-62 4 57 3-114 1 42-4Zm45 13h79l-42 3-72 1Zm24 9 55 1-42 4-43-1Zm-33 10h39l32 2-84 2Zm17 12 58-1-22 4h-58Zm-25 16 68-4-16 5Zm42 10h45l-20 3h-41Zm-33 17 53-5 8 5-34 1Zm17 16h48l-15 3h-38Z" opacity=".85"/>

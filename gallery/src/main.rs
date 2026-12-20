@@ -6,8 +6,8 @@ mod samples;
 use navigation::{FindSection, Page};
 use playground::Playground;
 use tnengine::{
-    components::scroll::ScrollableElement,
-    gpui::{self, FocusHandle, KeyBinding, Pixels},
+    components::{WindowExt, scroll::ScrollableElement},
+    gpui::{self, FocusHandle, KeyBinding, Pixels, ScrollHandle},
     prelude::*,
 };
 
@@ -33,9 +33,11 @@ fn main() -> gpui::Result<()> {
 #[derive(Clone, Copy)]
 struct Layout {
     compact: bool,
+    short_header: bool,
     rail: Pixels,
     inset: Pixels,
     content: Pixels,
+    inspector: Option<Pixels>,
 }
 
 impl Layout {
@@ -48,25 +50,29 @@ impl Layout {
         } else {
             (t.body * 13.).max(px(220.))
         };
-        let inset = if width < px(540.) {
-            px(12.)
-        } else if compact {
-            px(20.)
+        let space = width - rail;
+        let inset = if compact {
+            (space / 26.).clamp(px(12.), px(20.))
         } else {
-            ((width - rail) / 26.).clamp(px(24.), px(44.))
+            (space / 26.).clamp(px(24.), px(44.))
         };
-        let content = (width - rail - inset * 2.).clamp(px(0.), Self::MAX_WIDTH);
+        let content = (space - inset * 2.).clamp(px(0.), Self::MAX_WIDTH);
+        let inspector = (t.body * 18.).max(px(274.)) + t.gap;
+        let preview = (t.body * 18.).max(px(288.));
         Self {
             compact,
+            short_header: content < t.body * 35.,
             rail,
-            inset,
+            inset: (space - content) / 2.,
             content,
+            inspector: (content >= inspector + preview).then_some(inspector),
         }
     }
 }
 
 struct Gallery {
     focus: FocusHandle,
+    scroll: ScrollHandle,
     page: Page,
     playground: Entity<Playground>,
     search: Entity<InputState>,
@@ -80,6 +86,12 @@ impl Gallery {
     fn new(w: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         focus.focus(w, cx);
+        cx.on_focus_lost(w, |this, w, cx| {
+            if !w.has_active_dialog(cx) {
+                this.focus.focus(w, cx);
+            }
+        })
+        .detach();
         let shortcut = if cfg!(target_os = "macos") {
             "cmd-k"
         } else {
@@ -105,6 +117,7 @@ impl Gallery {
         .detach();
         Self {
             focus,
+            scroll: ScrollHandle::default(),
             page: Page::Playground,
             playground: cx.new(|cx| Playground::new(w, cx)),
             search,
@@ -166,13 +179,19 @@ impl Render for Gallery {
             .w_full()
             .flex_shrink_0()
             .child(self.body(layout, cx));
+        let area = div()
+            .id(("page", self.page as usize))
+            .size_full()
+            .track_scroll(&self.scroll)
+            .overflow_y_scroll()
+            .child(content);
         let body = layout::page(cx).child(self.toolbar(layout, w, cx)).child(
             div()
-                .id(("page", self.page as usize))
+                .relative()
                 .flex_1()
                 .min_h_0()
-                .child(content)
-                .overflow_y_scrollbar(),
+                .child(area)
+                .vertical_scrollbar(&self.scroll),
         );
         layout::split(layout.rail, self.nav(layout, viewport.height, cx), body, cx)
             .key_context("Gallery")
@@ -198,6 +217,10 @@ mod tests {
                     assert_ne!(catalog.text(key), key);
                 }
             }
+            for example in playground::Example::ALL {
+                let (_, key) = example.info();
+                assert_ne!(catalog.text(key), key);
+            }
         }
     }
 
@@ -213,12 +236,23 @@ mod tests {
                     },
                     true,
                 );
-                for width in [375., 451., 540., 690., 859., 860., 1024., 1100., 1920.] {
+                let mut had_inspector = false;
+                let mut had_full_header = false;
+                for width in 375..=1920 {
+                    let width = width as f32;
                     let layout = Layout::new(px(width), t);
                     assert!(layout.content >= px(280.));
+                    assert!(layout.content >= t.control * 6. + px(6.) * 5.);
                     assert!(layout.content <= Layout::MAX_WIDTH);
                     assert!(layout.rail + layout.inset * 2. + layout.content <= px(width + 0.01));
                     assert!(layout.rail >= t.control + px(16.));
+                    // При раскрытии меню центральная область сужается. Открытые
+                    // в ряд элементы должны по-прежнему помещаться рядом.
+                    assert!(!had_inspector || layout.inspector.is_some());
+                    assert!(!had_full_header || !layout.short_header);
+                    assert!(layout.compact || layout.inspector.is_some());
+                    had_inspector = layout.inspector.is_some();
+                    had_full_header = !layout.short_header;
                 }
             }
         }

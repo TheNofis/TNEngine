@@ -32,10 +32,7 @@ impl Gallery {
                             ui::notify(tr(cx, "gallery-saved"), w, cx)
                         })
                     }
-                    _ => {
-                        this.page = Page::Settings;
-                        cx.notify();
-                    }
+                    _ => this.navigate(Page::Settings, cx),
                 }))
             }),
         );
@@ -48,12 +45,8 @@ impl Gallery {
                     .on_click(|_, w, cx| ui::notify(tr(cx, "gallery-added"), w, cx)),
             )
             .child(
-                ui::button("edit", tr(cx, "gallery-edit"), cx).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.page = Page::Fields;
-                        cx.notify();
-                    },
-                )),
+                ui::button("edit", tr(cx, "gallery-edit"), cx)
+                    .on_click(cx.listener(|this, _, _, cx| this.navigate(Page::Fields, cx))),
             )
             .child(
                 ui::button("delete", tr(cx, "gallery-delete"), cx)
@@ -107,10 +100,7 @@ impl Gallery {
             results = results.child(
                 ui::button(("result", page as usize), tr(cx, key), cx)
                     .icon(icon)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.page = page;
-                        cx.notify();
-                    })),
+                    .on_click(cx.listener(move |this, _, _, cx| this.navigate(page, cx))),
             );
         }
         let form = ui::card(cx)
@@ -281,6 +271,7 @@ impl Gallery {
                         let selected = self.archive == archive;
                         let button = if compact {
                             ui::icon_button(key, icon, tr(cx, key), cx)
+                                .selected(selected)
                                 .aria_selected(selected)
                                 .when(selected, |s| {
                                     s.bg(tokens(cx).colors.selected)

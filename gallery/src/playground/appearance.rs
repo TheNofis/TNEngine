@@ -122,6 +122,7 @@ fn palette_option(palette: Palette, name: &'static str, cx: &App) -> Button {
     Button::new(("palette-tile", palette as usize))
         .ghost()
         .tab_stop(true)
+        .selected(selected)
         .aria_selected(selected)
         .accessibility_label(name)
         .w_full()

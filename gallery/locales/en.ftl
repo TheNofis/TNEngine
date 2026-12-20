@@ -85,6 +85,4 @@ gallery-line = Bar
 gallery-circle = Circle
 gallery-percentage = Show percentage
 gallery-copy-accent = Copy accent color
-gallery-decrease = Decrease value
-gallery-increase = Increase value
 gallery-demo-progress = Operation progress

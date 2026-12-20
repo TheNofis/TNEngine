@@ -85,6 +85,4 @@ gallery-line = Полоса
 gallery-circle = Круг
 gallery-percentage = Проценты
 gallery-copy-accent = Скопировать цвет акцента
-gallery-decrease = Уменьшить значение
-gallery-increase = Увеличить значение
 gallery-demo-progress = Ход операции

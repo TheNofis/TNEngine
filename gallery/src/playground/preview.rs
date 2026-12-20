@@ -4,17 +4,27 @@ use std::sync::Arc;
 use tnengine::{
     components::progress::{Progress, ProgressCircle},
     gpui::{
-        Bounds, ClipboardItem, Div, Image, ImageFormat, ObjectFit, Pixels, Role, StyledImage,
+        Bounds, ClipboardItem, Div, Hsla, Image, ImageFormat, ObjectFit, Pixels, Role, StyledImage,
         canvas, fill, img, point, size,
     },
     prelude::*,
 };
 
-/// Векторная иллюстрация использует светлый пигмент на тёмном небе в обоих режимах.
-pub(super) fn cover(accent: Accent) -> Arc<Image> {
-    let tint = hex(ui::theme::accent_color(accent, true));
-    let svg = include_str!("../../assets/lake.svg").replace("currentColor", &tint);
+const LAKE: &str = include_str!("../../assets/lake.svg");
+
+/// Для карточки достаточно одного прозрачного слоя. Небо и вода пропускают
+/// цвет подложки, поэтому при смене акцента GPUI не декодирует SVG заново.
+pub(super) fn cover() -> Arc<Image> {
+    let svg = LAKE.replace("currentColor", "none").replacen(
+        r#"width="1200" height="500""#,
+        r#"width="528" height="220""#,
+        1,
+    );
     Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes()))
+}
+
+fn exported_svg(tint: Hsla) -> String {
+    LAKE.replace("currentColor", &hex(tint))
 }
 
 impl Playground {
@@ -63,6 +73,8 @@ impl Playground {
         let t = tokens(cx);
         let title = field_text(&self.title, "gallery-lake", cx);
         let height = self.height.read(cx).value().start();
+        // На тёмном пейзаже в обоих режимах используется светлый оттенок.
+        let tint = ui::theme::accent_color(preferences(cx).theme.accent, true);
         let image = img(self.cover.clone())
             .id("cover")
             .role(Role::Image)
@@ -71,6 +83,7 @@ impl Playground {
             .w_full()
             .h(px(height))
             .flex_shrink_0()
+            .bg(tint)
             .rounded_t(t.panel_radius);
         let details = ui::column(cx)
             .gap(px(2.))
@@ -80,15 +93,12 @@ impl Playground {
             .when(self.show_size, |s| {
                 s.child(ui::caption("1200 × 500 px", cx))
             });
-        let cover = self.cover.clone();
         let copy = ui::button("copy-cover", tr(cx, "gallery-copy-svg"), cx)
             .primary()
             .when(self.copy_icon, |s| s.icon(IconName::Copy))
             .on_click(move |_, w, cx| {
-                if let Ok(svg) = std::str::from_utf8(&cover.bytes) {
-                    cx.write_to_clipboard(ClipboardItem::new_string(svg.to_owned()));
-                    ui::notify(tr(cx, "gallery-copied-svg"), w, cx);
-                }
+                cx.write_to_clipboard(ClipboardItem::new_string(exported_svg(tint)));
+                ui::notify(tr(cx, "gallery-copied-svg"), w, cx);
             });
         let two_rows = width.min(px(388.)) < t.body * 21.;
         let summary = ui::row(cx)
@@ -176,6 +186,17 @@ impl Playground {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_tints_only_the_background() {
+        let image = cover();
+        let svg = std::str::from_utf8(&image.bytes).unwrap();
+        assert_eq!(LAKE.matches("currentColor").count(), 1);
+        assert!(!svg.contains("currentColor"));
+        assert!(svg.contains(r#"<path fill="none" d="M0 0h1200v500H0Z"/>"#));
+        assert!(svg.contains(r#"viewBox="0 0 1200 500""#));
+    }
+
     #[test]
     fn copied_cover_matches_the_resolved_accent() {
         for accent in [
@@ -186,12 +207,12 @@ mod tests {
             Accent::Rose,
             Accent::Teal,
         ] {
-            let image = cover(accent);
-            let svg = std::str::from_utf8(&image.bytes).unwrap();
-            let tint = hex(ui::theme::accent_color(accent, true));
-            assert!(svg.contains(&format!("stop-color=\"{tint}\"")));
+            let tint = ui::theme::accent_color(accent, true);
+            let svg = exported_svg(tint);
+            assert!(svg.contains(&format!("fill=\"{}\"", hex(tint))));
             assert!(!svg.contains("currentColor"));
             assert!(svg.contains("viewBox=\"0 0 1200 500\""));
+            assert!(svg.contains(r#"width="1200" height="500""#));
         }
     }
 }

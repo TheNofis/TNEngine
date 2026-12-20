@@ -7,9 +7,10 @@ use tnengine::{
         button::Button,
         command::{Command, CommandItem, CommandState},
         kbd::Kbd,
+        popover::Popover,
         scroll::ScrollableElement,
     },
-    gpui::{self, Div, FontWeight, Pixels},
+    gpui::{self, Anchor, Div, FontWeight, Pixels},
     prelude::*,
 };
 
@@ -64,6 +65,13 @@ impl Page {
 }
 
 impl Gallery {
+    pub(super) fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.page = page;
+        // Поиск может открыть другой пример внутри уже прокрученного конструктора.
+        self.scroll.set_offset(Default::default());
+        cx.notify();
+    }
+
     pub(super) fn find_section(&self, w: &mut Window, cx: &mut Context<Self>) {
         if w.has_active_dialog(cx) {
             return;
@@ -86,7 +94,13 @@ impl Gallery {
             });
             let examples = Example::ALL.map(|example| {
                 let (icon, key) = example.info();
-                CommandItem::new().label(tr(cx, key)).icon(icon)
+                CommandItem::new()
+                    .label(format!(
+                        "{} · {}",
+                        tr(cx, "gallery-playground"),
+                        tr(cx, key)
+                    ))
+                    .icon(icon)
             });
             let view = view.clone();
             let command = Command::new(&state)
@@ -102,14 +116,13 @@ impl Gallery {
                     w.close_dialog(cx);
                     let _ = view.update(cx, |this, cx| {
                         if let Some(page) = Page::ALL.get(index.row) {
-                            this.page = *page;
+                            this.navigate(*page, cx);
                         } else if let Some(example) = Example::ALL.get(index.row - Page::ALL.len())
                         {
-                            this.page = Page::Playground;
+                            this.navigate(Page::Playground, cx);
                             this.playground.update(cx, |pg, cx| pg.select(*example, cx));
                         }
                         this.focus.focus(w, cx);
-                        cx.notify();
                     });
                 });
             dialog
@@ -170,6 +183,7 @@ impl Gallery {
             let item = if compact {
                 ui::icon_button(key, icon, tr(cx, key), cx)
                     .size(t.control.max(px(38.)))
+                    .selected(selected)
                     .aria_selected(selected)
                     .when(selected, |s| {
                         s.bg(t.colors.selected).text_color(t.colors.accent)
@@ -177,19 +191,16 @@ impl Gallery {
             } else {
                 layout::nav_item(key, icon, tr(cx, key), selected, cx)
             };
-            let item = item.on_click(cx.listener(move |this, _, _, cx| {
-                this.page = page;
-                cx.notify();
-            }));
+            let item = item.on_click(cx.listener(move |this, _, _, cx| this.navigate(page, cx)));
             if page == Page::Settings {
                 sidebar = sidebar
                     .child(
                         div()
-                            .id("navigation")
                             .flex_1()
                             .min_h_0()
                             .child(menu)
-                            .overflow_y_scrollbar(),
+                            .overflow_y_scrollbar()
+                            .id("navigation"),
                     )
                     .child(ui::divider(cx))
                     .child(ui::row(cx).justify_center().flex_shrink_0().child(item));
@@ -202,7 +213,7 @@ impl Gallery {
 
     pub(super) fn toolbar(&self, layout: Layout, w: &Window, cx: &mut Context<Self>) -> Div {
         let t = tokens(cx);
-        let wide = layout.content >= t.body * 35.;
+        let wide = !layout.short_header;
         let label = tr(cx, "gallery-search");
         let search = if wide {
             Button::new("quick-search")
@@ -232,14 +243,30 @@ impl Gallery {
         } else {
             (IconName::Moon, "tn-dark", ThemeMode::Dark)
         };
+        let accent = Popover::new("pick-accent")
+            .anchor(Anchor::TopRight)
+            .trigger(
+                ui::icon_button("accent-menu", IconName::Palette, tr(cx, "tn-accent"), cx)
+                    .text_color(t.colors.accent),
+            )
+            .content(|_, _, cx| {
+                let t = tokens(cx);
+                settings::accent_picker(cx)
+                    .w(t.control * 6. + t.gap * 5.)
+                    .py_0()
+            });
         let actions = ui::row(cx)
+            .when(!wide, |s| s.gap_1())
             .flex_shrink_0()
             .child(search.on_click(cx.listener(|this, _, w, cx| this.find_section(w, cx))))
+            .child(accent)
             .child(
                 ui::icon_button("mode-toggle", switch, tr(cx, next), cx)
                     .on_click(move |_, w, cx| update_preferences(w, cx, |p| p.theme.mode = mode)),
             );
-        let name = if layout.content < t.body * 20. {
+        let name = if layout.short_header && self.page == Page::Playground {
+            tr(cx, "gallery-playground")
+        } else if layout.content < t.body * 23. {
             "TNEngine".into()
         } else {
             tr(cx, "gallery-name")
