@@ -6167,6 +6167,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tn-minimal"
+version = "0.1.0"
+dependencies = [
+ "tnengine",
+]
+
+[[package]]
 name = "tn-shell"
 version = "0.1.0"
 dependencies = [
@@ -6177,6 +6184,13 @@ dependencies = [
  "log",
  "tn-core",
  "tn-ui",
+]
+
+[[package]]
+name = "tn-starter"
+version = "0.1.0"
+dependencies = [
+ "tnengine",
 ]
 
 [[package]]

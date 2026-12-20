@@ -1,0 +1,12 @@
+[package]
+name = "tn-starter"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[dependencies]
+tnengine = { path = "../../crates/tnengine", version = "=0.1.0" }
+
+[lints.rust]
+unsafe_code = "forbid"
