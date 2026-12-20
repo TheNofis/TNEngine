@@ -12,3 +12,4 @@ workspace = true
 gpui.workspace = true
 gpui-component.workspace = true
 gpui-kit-assets.workspace = true
+tn-core.workspace = true
