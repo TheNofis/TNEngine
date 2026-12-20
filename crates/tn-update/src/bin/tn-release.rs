@@ -1,7 +1,18 @@
 //! Утилита издателя для выпуска приложений с подписью.
+use std::process::ExitCode;
 use tn_update::signing::{self, Package};
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("tn-release — {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     match args.as_slice() {
         [cmd, file] if cmd == "keygen" => {

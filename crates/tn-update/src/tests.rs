@@ -179,6 +179,56 @@ fn enforces_exact_size_and_cancellation_during_streaming() {
     assert!(progress.is_sorted());
 }
 
+#[cfg(all(
+    any(target_arch = "aarch64", target_arch = "x86_64"),
+    any(target_os = "linux", target_os = "windows", target_os = "macos")
+))]
+#[test]
+fn accepts_a_native_program_only_for_its_architecture() {
+    let file = std::fs::File::open(std::env::current_exe().unwrap()).unwrap();
+    install::check_binary(&file, TARGET).unwrap();
+    let other = if cfg!(target_arch = "aarch64") {
+        TARGET.replacen("aarch64", "x86_64", 1)
+    } else {
+        TARGET.replacen("x86_64", "aarch64", 1)
+    };
+    assert!(matches!(
+        install::check_binary(&file, &other),
+        Err(UpdateError::Unsupported)
+    ));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn requires_an_entry_point_in_executable_code() {
+    use std::{fs, io::Write};
+    let check = |data: &[u8], target| {
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(data).unwrap();
+        install::check_binary(&file, target)
+    };
+    let mut image = fs::read("/bin/echo").unwrap();
+    check(&image, TARGET).unwrap();
+    assert!(matches!(
+        check(&image, "x86_64-pc-windows-msvc"),
+        Err(UpdateError::Unsupported)
+    ));
+    assert!(matches!(
+        check(&image[..64], TARGET),
+        Err(UpdateError::Unsupported)
+    ));
+    // У библиотек и PIE одинаковый e_type. Проверяем отсутствие точки
+    // входа и адрес за пределами всех сегментов.
+    image[16..18].copy_from_slice(&3u16.to_le_bytes());
+    for entry in [0, u64::MAX] {
+        image[24..32].copy_from_slice(&entry.to_le_bytes());
+        assert!(matches!(
+            check(&image, TARGET),
+            Err(UpdateError::Unsupported)
+        ));
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn installs_only_on_a_copy_and_runs_the_new_executable() {

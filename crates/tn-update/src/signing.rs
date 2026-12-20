@@ -81,7 +81,7 @@ impl Package<'_> {
         std::fs::create_dir_all(output)?;
         let mut payload = NamedTempFile::new_in(output)?;
         let (size, hash) = install::receive(input, payload.as_file_mut(), expected, |_| true)?;
-        install::check_binary(payload.as_file_mut(), self.target)?;
+        install::check_binary(payload.as_file(), self.target)?;
         payload.as_file().sync_all()?;
         let message = signed_message(self.repository, self.app_id, self.tag, &name, size, &hash);
         let signature = key.sign(message.as_bytes());

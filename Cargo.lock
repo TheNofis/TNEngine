@@ -6404,6 +6404,7 @@ dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.4",
  "hex",
+ "object",
  "reqwest",
  "self-replace",
  "semver",

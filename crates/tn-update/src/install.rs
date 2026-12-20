@@ -2,7 +2,7 @@ use crate::{MAX_SIZE, Release, Result, TARGET, UpdateError, github::Source};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, Metadata},
-    io::{Read, Seek, Write},
+    io::{Read, Write},
     path::Path,
     sync::Mutex,
 };
@@ -131,7 +131,7 @@ impl Installer {
         if digest != release.hash || size != release.size {
             return Err(UpdateError::Integrity);
         }
-        check_binary(&mut file, TARGET)?;
+        check_binary(&file, TARGET)?;
         #[cfg(unix)]
         file.set_permissions(old.permissions())?;
         file.sync_all()?;
@@ -264,35 +264,61 @@ pub(crate) fn receive(
     Ok((total, hash.finalize().into()))
 }
 
-// Дополнительная защита от публикации архива, HTML или сборки под другую архитектуру.
-pub(crate) fn check_binary(file: &mut File, target: &str) -> Result<()> {
-    file.rewind()?;
-    let mut header = [0; 64];
-    file.read_exact(&mut header)
-        .map_err(|_| UpdateError::Unsupported)?;
-    let (elf, pe, macho) = match target.split('-').next() {
-        Some("x86_64") => (62u16, 0x8664u16, 0x01000007u32),
-        Some("aarch64") => (183, 0xaa64, 0x0100000c),
+// Проверка общая для утилиты издателя и клиента. Разбираем заголовки по мере
+// чтения, не загружая в память ещё одну копию всего исполняемого файла.
+pub(crate) fn check_binary(file: &File, target: &str) -> Result<()> {
+    use object::{Architecture, BinaryFormat, Object, ObjectKind, ObjectSegment, ReadCache};
+
+    let arch = match target.split('-').next() {
+        Some("x86_64") => Architecture::X86_64,
+        Some("aarch64") => Architecture::Aarch64,
         _ => return Err(UpdateError::Unsupported),
     };
-    let valid = if target.contains("-linux-") {
-        header.starts_with(b"\x7fELF\x02\x01")
-            && matches!(header[16..18], [2, 0] | [3, 0])
-            && header[18..20] == elf.to_le_bytes()
-    } else if target.contains("-windows-") && header.starts_with(b"MZ") {
-        let offset = u32::from_le_bytes(header[60..64].try_into().unwrap());
-        file.seek(std::io::SeekFrom::Start(offset.into()))?;
-        let mut signature = [0; 6];
-        file.read_exact(&mut signature)
-            .map_err(|_| UpdateError::Unsupported)?;
-        signature.starts_with(b"PE\0\0") && signature[4..] == pe.to_le_bytes()
+    let format = if target.contains("-linux-") {
+        BinaryFormat::Elf
+    } else if target.contains("-windows-") {
+        BinaryFormat::Pe
     } else if target.ends_with("-apple-darwin") {
-        header.starts_with(&[0xcf, 0xfa, 0xed, 0xfe])
-            && header[4..8] == macho.to_le_bytes()
-            && header[12..16] == 2u32.to_le_bytes()
+        BinaryFormat::MachO
     } else {
-        false
+        return Err(UpdateError::Unsupported);
     };
-    file.rewind()?;
-    valid.then_some(()).ok_or(UpdateError::Unsupported)
+    let length = file.metadata()?.len();
+    let cache = ReadCache::new(file);
+    let image = object::File::parse(&cache).map_err(|_| UpdateError::Unsupported)?;
+    // Linux помечает программы PIE и разделяемые библиотеки одним типом ET_DYN.
+    let pie = format == BinaryFormat::Elf && image.kind() == ObjectKind::Dynamic;
+    let entry = image.entry();
+    if image.format() != format
+        || image.architecture() != arch
+        || !image.is_64()
+        || !image.is_little_endian()
+        || !(image.kind() == ObjectKind::Executable || pie)
+        || entry == image.relative_address_base()
+    {
+        return Err(UpdateError::Unsupported);
+    }
+    let mut found = false;
+    for segment in image.segments() {
+        let (offset, size) = segment.file_range();
+        if size == 0 {
+            continue;
+        }
+        if offset.checked_add(size).is_none_or(|end| end > length) {
+            return Err(UpdateError::Unsupported);
+        }
+        // Точка входа должна попадать в исполняемый код, присутствующий на диске.
+        // В Mach-O команда LC_MAIN хранит смещение в файле, LC_UNIXTHREAD — адрес.
+        let contains = |start| {
+            entry
+                .checked_sub(start)
+                .is_some_and(|delta| delta < size.min(segment.size()))
+        };
+        if segment.permissions().executable()
+            && (contains(segment.address()) || (format == BinaryFormat::MachO && contains(offset)))
+        {
+            found = true;
+        }
+    }
+    found.then_some(()).ok_or(UpdateError::Unsupported)
 }
