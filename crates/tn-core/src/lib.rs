@@ -1,10 +1,12 @@
 //! Конфигурация и локализация приложений. Ядру не требуется графическая сессия.
 mod config;
+pub mod forms;
 pub mod i18n;
 mod paths;
 mod store;
 
 pub use config::{Accent, Density, Palette, Preferences, Theme, ThemeMode};
+pub use forms::{Form, Rule, ValidationError};
 pub use paths::{AppInfo, AppPaths};
 pub use store::{Load, SettingsStore, write_json};
 
