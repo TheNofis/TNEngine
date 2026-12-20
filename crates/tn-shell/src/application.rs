@@ -145,6 +145,10 @@ impl Application {
         }
         tn_core::init_logging();
         let paths = AppPaths::for_app(&self.info)?;
+        // Запоминаем путь до фоновой замены программы. При ошибке сам
+        // автозапуск повторит запрос, когда пользователь откроет настройки.
+        #[cfg(feature = "desktop")]
+        let _ = crate::desktop::launch_path();
         let mut catalog = Catalog::new(&self.resources)?;
         let session = Session::load(self.info, paths, self.defaults);
         catalog.select(session.preferences.language.as_deref());

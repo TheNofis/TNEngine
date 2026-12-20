@@ -1,6 +1,21 @@
 //! Автозапуск текущего приложения при входе пользователя.
-use std::{io, path::Path};
+use std::{
+    io,
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
 use tn_core::AppInfo;
+
+// После замены исполняемого файла Linux добавляет " (deleted)" к пути
+// работающего процесса. Автозапуск должен открывать обновлённую программу.
+pub(crate) fn launch_path() -> io::Result<&'static Path> {
+    static PATH: OnceLock<PathBuf> = OnceLock::new();
+    if let Some(path) = PATH.get() {
+        return Ok(path);
+    }
+    let path = std::env::current_exe()?;
+    Ok(PATH.get_or_init(|| path))
+}
 
 /// Доступ к настройке автозапуска текущего исполняемого файла.
 /// Операции синхронные. Вызывайте их из фоновой задачи, изменение — по выбору пользователя.
@@ -29,8 +44,7 @@ impl Autostart {
     }
 
     fn apply(&self, change: Option<bool>) -> io::Result<bool> {
-        let path = std::env::current_exe()?;
-        let exe = executable(&path)?;
+        let exe = executable(launch_path()?)?;
         #[cfg(target_os = "linux")]
         {
             let config = dirs::config_dir().ok_or(io::ErrorKind::NotFound)?;
@@ -242,5 +256,48 @@ mod tests {
         std::os::unix::fs::symlink(&other, &link).unwrap();
         assert!(entry(&link, "prefix", "prefix data", Some(true)).is_err());
         assert!(link.is_symlink() && !other.exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn autostart_keeps_the_launch_path_after_an_update() {
+        const PROBE: &str = "TN_AUTOSTART_PROBE_DIR";
+        if let Some(dir) = std::env::var_os(PROBE) {
+            let dir = PathBuf::from(dir);
+            let program = dir.join("autostart-probe");
+            let profile = dir.join("config");
+            assert_eq!(launch_path().unwrap(), program);
+            assert_eq!(dirs::config_dir().unwrap(), profile);
+            let next = dir.join("next");
+            fs::copy("/bin/true", &next).unwrap();
+            fs::rename(next, &program).unwrap();
+            assert_ne!(std::env::current_exe().unwrap(), program);
+            let info = AppInfo::new("Test");
+            let entry = Autostart::new(&info).unwrap();
+            assert!(entry.set_enabled(true).unwrap());
+            let file = profile.join("autostart/tn-tn.test.desktop");
+            let expected = linux_entry(&info, executable(&program).unwrap()).1;
+            assert_eq!(fs::read_to_string(file).unwrap(), expected);
+            assert!(entry.enabled().unwrap());
+            assert!(!entry.set_enabled(false).unwrap());
+            return;
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().canonicalize().unwrap();
+        let copy = dir.join("autostart-probe");
+        fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();
+        let child = std::process::Command::new(copy)
+            .env(PROBE, &dir)
+            .env("XDG_CONFIG_HOME", dir.join("config"))
+            .arg("autostart_keeps_the_launch_path_after_an_update")
+            .arg("--nocapture")
+            .output()
+            .unwrap();
+        assert!(
+            child.status.success(),
+            "{}",
+            String::from_utf8_lossy(&child.stderr)
+        );
+        assert!(dir.join("config/autostart").is_dir());
     }
 }

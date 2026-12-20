@@ -10,6 +10,7 @@ mod shortcuts;
 mod tray;
 
 pub use autostart::Autostart;
+pub(crate) use autostart::launch_path;
 pub use gpui::{SystemNotification, SystemNotificationAction, SystemNotificationResponse};
 pub use setting::AutostartSetting;
 pub use shortcuts::Shortcut;
