@@ -1,4 +1,4 @@
-use crate::features::counter::Counter;
+use crate::features::counter::{Counter, step_picker};
 use tnengine::{components::scroll::ScrollableElement, gpui, prelude::*};
 
 #[cfg(feature = "updates")]
@@ -78,7 +78,7 @@ impl Render for Workspace {
         let content = match self.page {
             Page::Counter => self.counter.clone().into_any_element(),
             Page::Settings => {
-                let extra = settings::switch_row("counter.step", tr(cx, "app-step"), cx);
+                let extra = step_picker(cx);
                 #[cfg(feature = "desktop")]
                 let extra = ui::column(cx).child(extra).child(self.autostart.clone());
                 let body = ui::column(cx)
