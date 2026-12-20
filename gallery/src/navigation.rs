@@ -217,13 +217,7 @@ impl Gallery {
             let (icon, key, _) = page.info();
             let selected = self.page == page;
             let item = if compact {
-                ui::icon_button(key, icon, tr(cx, key), cx)
-                    .size(t.control.max(px(38.)))
-                    .selected(selected)
-                    .aria_selected(selected)
-                    .when(selected, |s| {
-                        s.bg(t.colors.selected).text_color(t.colors.accent)
-                    })
+                layout::nav_icon(key, icon, tr(cx, key), selected, cx)
             } else {
                 layout::nav_item(key, icon, tr(cx, key), selected, cx)
             };
@@ -236,20 +230,11 @@ impl Gallery {
             });
             let item = ui::row(cx)
                 .w_full()
-                .relative()
                 .justify_center()
                 .flex_shrink_0()
                 .child(item.on_click(cx.listener(move |this, _, _, cx| this.navigate(page, cx))))
                 .when(selected, |s| {
-                    s.track_focus(&self.current_section).tab_stop(false).child(
-                        div()
-                            .absolute()
-                            .left_0()
-                            .h(t.body + px(4.))
-                            .w(px(3.))
-                            .rounded_full()
-                            .bg(t.colors.accent),
-                    )
+                    s.track_focus(&self.current_section).tab_stop(false)
                 });
             if page == Page::Settings {
                 sections = sections

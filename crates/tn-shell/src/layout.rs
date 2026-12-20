@@ -1,5 +1,10 @@
 //! Компоновки собираются из обычных элементов GPUI.
-use gpui::{App, Div, IntoElement, ParentElement, Pixels, Styled, div};
+use gpui::{App, Div, ElementId, IntoElement, Pixels, SharedString, div, prelude::*, px};
+use gpui_component::{
+    Icon, Selectable,
+    button::{Button, ButtonVariants},
+};
+use gpui_kit_assets::IconName;
 use tn_ui::{column, tokens};
 
 /// Рабочая область с фоном и шрифтом темы.
@@ -37,43 +42,75 @@ pub fn split(width: Pixels, left: impl IntoElement, right: impl IntoElement, cx:
 
 /// Строка боковой навигации. Выбор и смену экрана контролирует приложение.
 pub fn nav_item(
-    id: impl Into<gpui::ElementId>,
-    icon: gpui_kit_assets::IconName,
-    label: impl Into<gpui::SharedString>,
+    id: impl Into<ElementId>,
+    icon: IconName,
+    label: impl Into<SharedString>,
     selected: bool,
     cx: &App,
-) -> gpui_component::button::Button {
-    use gpui_component::{
-        Icon, Selectable,
-        button::{Button, ButtonVariants},
-    };
-    let label = label.into();
+) -> Button {
+    nav_button(id.into(), icon, label.into(), selected, false, cx)
+}
+
+/// Компактный пункт меню с подписью для экранного диктора и всплывающей подсказкой.
+/// Как и в [`nav_item`], метка слева указывает текущий раздел независимо от фокуса.
+pub fn nav_icon(
+    id: impl Into<ElementId>,
+    icon: IconName,
+    label: impl Into<SharedString>,
+    selected: bool,
+    cx: &App,
+) -> Button {
+    nav_button(id.into(), icon, label.into(), selected, true, cx)
+}
+
+fn nav_button(
+    id: ElementId,
+    icon: IconName,
+    label: SharedString,
+    selected: bool,
+    compact: bool,
+    cx: &App,
+) -> Button {
     let t = tokens(cx);
     let color = if selected {
         t.colors.accent
     } else {
         t.colors.text
     };
-    let mut button = Button::new(id)
+    let side = t.control.max(px(38.));
+    let content = tn_ui::row(cx)
+        .relative()
+        .w_full()
+        .gap(t.gap + px(3.))
+        .text_color(color)
+        .when(compact, |s| s.justify_center())
+        .when(!compact, |s| s.px(px(10.)))
+        .child(Icon::new(icon).size(t.body + px(2.)))
+        .when(!compact, |s| {
+            s.child(div().min_w_0().truncate().child(label.clone()))
+        })
+        .when(selected, |s| {
+            s.child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .h(t.body + px(4.))
+                    .w(px(3.))
+                    .rounded_full()
+                    .bg(t.colors.accent),
+            )
+        });
+    Button::new(id)
         .ghost()
         .border_1()
         .border_color(t.colors.border.opacity(0.))
-        .w_full()
-        .h(t.control + t.gap)
+        .px_0()
         .accessibility_label(label.clone())
         .selected(selected)
         .aria_selected(selected)
         .tab_stop(true)
-        .child(
-            tn_ui::row(cx)
-                .w_full()
-                .gap(t.gap + gpui::px(3.))
-                .text_color(color)
-                .child(Icon::new(icon).size(t.body + gpui::px(2.)))
-                .child(div().min_w_0().truncate().child(label)),
-        );
-    if selected {
-        button = button.bg(t.colors.selected);
-    }
-    button
+        .when(compact, |s| s.w(side).h(side).tooltip(label))
+        .when(!compact, |s| s.w_full().h(t.control + t.gap))
+        .when(selected, |s| s.bg(t.colors.selected))
+        .child(content)
 }

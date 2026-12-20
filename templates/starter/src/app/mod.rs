@@ -65,13 +65,7 @@ impl Render for Workspace {
         ] {
             let selected = self.page == page;
             let button = if compact {
-                ui::icon_button(key, icon, tr(cx, key), cx)
-                    .size(t.control.max(px(38.)))
-                    .selected(selected)
-                    .aria_selected(selected)
-                    .when(selected, |s| {
-                        s.bg(t.colors.selected).text_color(t.colors.accent)
-                    })
+                layout::nav_icon(key, icon, tr(cx, key), selected, cx)
             } else {
                 layout::nav_item(key, icon, tr(cx, key), selected, cx)
             };

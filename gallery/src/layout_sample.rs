@@ -70,12 +70,7 @@ impl Gallery {
         .map(|(archive, key, icon)| {
             let selected = self.archive == archive;
             let button = if panes.compact {
-                ui::icon_button(key, icon, tr(cx, key), cx)
-                    .selected(selected)
-                    .aria_selected(selected)
-                    .when(selected, |s| {
-                        s.bg(t.colors.selected).text_color(t.colors.accent)
-                    })
+                layout::nav_icon(key, icon, tr(cx, key), selected, cx)
             } else {
                 layout::nav_item(key, icon, tr(cx, key), selected, cx)
             };
