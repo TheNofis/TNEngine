@@ -15,6 +15,46 @@ use tnengine::{
 
 gpui::actions!(gallery, [FindSection, SwitchPane]);
 
+struct MenuSpacing {
+    row: Pixels,
+    gap: Pixels,
+    bottom: Pixels,
+    headings: bool,
+}
+
+impl MenuSpacing {
+    const FOCUS: Pixels = px(4.);
+    const DIVIDER_GAP: Pixels = px(8.);
+
+    fn new(layout: Layout, height: Pixels, t: ui::Tokens) -> Self {
+        let rows = Page::ALL.len() as f32;
+        let normal = if layout.compact {
+            t.control.max(px(38.))
+        } else {
+            t.control + t.gap
+        };
+        // Свободное место после шапки, рамок фокуса и разделителя настроек.
+        let space = height - layout.header_height - Self::FOCUS * 2. - Self::DIVIDER_GAP - px(1.);
+        let headings = !layout.compact
+            && space >= (normal + px(4.)) * rows + px(12.) + (t.body * 2. + px(28.)) * 2.;
+        let tight = space < (normal + px(4.)) * rows + px(12.);
+        let (gap, bottom) = if tight {
+            (px(3.), px(6.))
+        } else {
+            (px(4.), px(12.))
+        };
+        let row = ((space - bottom) / rows - gap)
+            .floor()
+            .clamp(px(32.), normal);
+        Self {
+            row,
+            gap,
+            bottom,
+            headings,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Page {
     Playground,
@@ -183,7 +223,7 @@ impl Gallery {
         let t = tokens(cx);
         let compact = layout.compact;
         let inset = px(if compact { 6. } else { 12. });
-        let short = height < (t.control + t.gap) * Page::ALL.len() as f32 + px(208.);
+        let spacing = MenuSpacing::new(layout, height, t);
         let brand = ui::row(cx)
             .h(layout.header_height)
             .flex_shrink_0()
@@ -219,13 +259,13 @@ impl Gallery {
         // Отступ внутри прокрутки оставляет место для внешней рамки фокуса.
         let mut menu = ui::column(cx)
             .px(inset)
-            .py(px(4.))
-            .gap(px(4.))
+            .py(MenuSpacing::FOCUS)
+            .gap(spacing.gap)
             .when(compact, |s| s.items_center());
         let sidebar = layout::sidebar(cx)
-            .gap_1()
+            .gap(spacing.gap)
             .p_0()
-            .pb(px(if short { 6. } else { 12. }))
+            .pb(spacing.bottom)
             .child(brand);
         let mut sections = ui::Toolbar::new("sidebar-sections")
             .axis(gpui::Axis::Vertical)
@@ -234,9 +274,9 @@ impl Gallery {
             .flex_col()
             .flex_1()
             .min_h_0()
-            .gap_1();
+            .gap(spacing.gap);
         for page in Page::ALL {
-            if !compact && !short && matches!(page, Page::Controls | Page::Foundation) {
+            if spacing.headings && matches!(page, Page::Controls | Page::Foundation) {
                 let section = if page == Page::Controls {
                     "gallery-library"
                 } else {
@@ -263,7 +303,7 @@ impl Gallery {
             } else {
                 layout::nav_item(key, icon, tr(cx, key), selected, cx)
             };
-            let item = item.when(selected, |s| {
+            let item = item.h(spacing.row).when(selected, |s| {
                 s.tooltip(format!(
                     "{} · {} (F6)",
                     tr(cx, key),
@@ -301,7 +341,7 @@ impl Gallery {
                         ui::column(cx)
                             .flex_shrink_0()
                             .px(inset)
-                            .gap_2()
+                            .gap(MenuSpacing::DIVIDER_GAP)
                             .child(ui::divider(cx))
                             .child(item),
                     );
@@ -379,5 +419,39 @@ impl Gallery {
                     ),
                 ),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_section_is_visible_at_minimum_height() {
+        for density in [Density::Compact, Density::Normal, Density::Comfortable] {
+            for font_size in 12..=20 {
+                let t = ui::Tokens::resolve(
+                    Theme {
+                        density,
+                        font_size,
+                        ..Theme::default()
+                    },
+                    true,
+                );
+                for width in [375., 840., 1100.] {
+                    let layout = Layout::new(px(width), t);
+                    let menu = MenuSpacing::new(layout, px(360.), t);
+                    assert!(!menu.headings);
+                    assert!(menu.row >= px(33.));
+                    let total = layout.header_height
+                        + (menu.row + menu.gap) * Page::ALL.len() as f32
+                        + MenuSpacing::FOCUS * 2.
+                        + MenuSpacing::DIVIDER_GAP
+                        + px(1.)
+                        + menu.bottom;
+                    assert!(total <= px(360.));
+                }
+            }
+        }
     }
 }
