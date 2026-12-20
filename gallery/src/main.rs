@@ -1,4 +1,5 @@
 //! Интерактивная галерея TNEngine.
+mod appearance;
 mod navigation;
 mod playground;
 mod samples;
@@ -34,6 +35,7 @@ fn main() -> gpui::Result<()> {
 struct Layout {
     compact: bool,
     short_header: bool,
+    header_height: Pixels,
     rail: Pixels,
     inset: Pixels,
     content: Pixels,
@@ -59,9 +61,11 @@ impl Layout {
         let content = (space - inset * 2.).clamp(px(0.), Self::MAX_WIDTH);
         let inspector = (t.body * 18.).max(px(274.)) + t.gap;
         let preview = (t.body * 18.).max(px(288.));
+        let short_header = content < t.body * 35.;
         Self {
             compact,
-            short_header: content < t.body * 35.,
+            short_header,
+            header_height: t.control + px(if short_header { 16. } else { 30. }),
             rail,
             inset: (space - content) / 2.,
             content,
@@ -141,7 +145,9 @@ impl Gallery {
             content = content.child(
                 ui::column(cx)
                     .gap_1()
-                    .child(ui::title(tr(cx, key), cx))
+                    .when(!layout.short_header, |s| {
+                        s.child(ui::title(tr(cx, key), cx))
+                    })
                     .child(div().text_color(t.colors.muted).child(tr(cx, desc))),
             );
         }

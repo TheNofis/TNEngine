@@ -1,9 +1,8 @@
 //! У каждого примера свои поля. Переключение образца не пересоздаёт их.
-mod appearance;
 mod inspector;
 mod preview;
 
-use super::Layout;
+use super::{Layout, appearance};
 use std::sync::Arc;
 use tnengine::{
     components::slider::{SliderEvent, SliderState},
@@ -110,6 +109,10 @@ impl Playground {
             circle: false,
             percent: true,
         }
+    }
+
+    pub(super) fn example(&self) -> Example {
+        self.example
     }
 
     pub(super) fn select(&mut self, example: Example, cx: &mut Context<Self>) {

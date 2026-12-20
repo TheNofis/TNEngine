@@ -1,16 +1,15 @@
 use super::{Gallery, Layout};
-use crate::playground::Example;
+use crate::{appearance, playground::Example};
 use std::cell::Cell;
 use tnengine::{
     components::{
         WindowExt,
         button::Button,
-        command::{Command, CommandItem, CommandState},
+        command::{Command, CommandGroup, CommandItem, CommandState},
         kbd::Kbd,
-        popover::Popover,
         scroll::ScrollableElement,
     },
-    gpui::{self, Anchor, Div, FontWeight, Pixels},
+    gpui::{self, Div, FontWeight, Pixels},
     prelude::*,
 };
 
@@ -80,6 +79,7 @@ impl Gallery {
         let initial_focus = Cell::new(true);
         let view = cx.weak_entity();
         let current = self.page;
+        let selected = self.playground.read(cx).example();
         w.open_dialog(cx, move |dialog, w, cx| {
             let viewport = w.viewport_size();
             if initial_focus.replace(false) {
@@ -94,39 +94,51 @@ impl Gallery {
             });
             let examples = Example::ALL.map(|example| {
                 let (icon, key) = example.info();
+                let name = tr(cx, key);
                 CommandItem::new()
-                    .label(format!(
-                        "{} · {}",
-                        tr(cx, "gallery-playground"),
-                        tr(cx, key)
-                    ))
+                    .keywords([format!("{} · {name}", tr(cx, "gallery-playground"))])
+                    .label(name)
                     .icon(icon)
+                    .checked(current == Page::Playground && selected == example)
             });
             let view = view.clone();
             let command = Command::new(&state)
                 .bordered(false)
-                .placeholder(tr(cx, "gallery-search"))
-                .aria_label(tr(cx, "gallery-search"))
-                .max_h((viewport.height - px(180.)).clamp(px(120.), px(370.)))
-                .items(pages.into_iter().chain(examples))
+                .placeholder(tr(cx, "gallery-find"))
+                .aria_label(tr(cx, "gallery-find"))
+                .highlight_matches(true)
+                .max_h((viewport.height - px(180.)).clamp(px(120.), px(430.)))
+                .group(
+                    CommandGroup::new()
+                        .label(tr(cx, "gallery-sections"))
+                        .items(pages),
+                )
+                .group(
+                    CommandGroup::new()
+                        .label(tr(cx, "gallery-samples"))
+                        .items(examples),
+                )
                 .empty(|_, _, cx| {
                     ui::state_view(ui::State::Empty, tr(cx, "gallery-search-help"), cx)
                 })
                 .on_confirm(move |index, w, cx| {
                     w.close_dialog(cx);
                     let _ = view.update(cx, |this, cx| {
-                        if let Some(page) = Page::ALL.get(index.row) {
-                            this.navigate(*page, cx);
-                        } else if let Some(example) = Example::ALL.get(index.row - Page::ALL.len())
+                        if index.section == 0
+                            && let Some(&page) = Page::ALL.get(index.row)
+                        {
+                            this.navigate(page, cx);
+                        } else if index.section == 1
+                            && let Some(&example) = Example::ALL.get(index.row)
                         {
                             this.navigate(Page::Playground, cx);
-                            this.playground.update(cx, |pg, cx| pg.select(*example, cx));
+                            this.playground.update(cx, |pg, cx| pg.select(example, cx));
                         }
                         this.focus.focus(w, cx);
                     });
                 });
             dialog
-                .width((viewport.width - px(32.)).min(px(480.)))
+                .width((viewport.width - px(32.)).min(px(500.)))
                 .close_button(false)
                 .p_0()
                 .child(command)
@@ -136,23 +148,37 @@ impl Gallery {
     pub(super) fn nav(&self, layout: Layout, height: Pixels, cx: &mut Context<Self>) -> Div {
         let t = tokens(cx);
         let compact = layout.compact;
-        let short = height < (t.control + t.gap) * 7. + px(208.);
+        let short = height < (t.control + t.gap) * Page::ALL.len() as f32 + px(208.);
         let brand = ui::row(cx)
-            .h(t.control + px(18.))
+            .h(layout.header_height)
             .flex_shrink_0()
-            .px_2()
+            .pl(if compact { px(0.) } else { px(8.) })
             .when(compact, |s| s.justify_center())
             .child(
                 Icon::new(IconName::Component)
                     .text_color(t.colors.accent)
-                    .size(px(26.)),
+                    .size(if compact { px(25.) } else { px(30.) }),
             )
             .when(!compact, |s| {
                 s.child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(t.heading)
-                        .child("TNEngine"),
+                    ui::column(cx)
+                        .min_w_0()
+                        .gap_0()
+                        .child(ui::heading("TNEngine", cx))
+                        .child(
+                            ui::caption(
+                                tr(
+                                    cx,
+                                    if t.body <= px(15.) {
+                                        "gallery-name"
+                                    } else {
+                                        "gallery-custom"
+                                    },
+                                ),
+                                cx,
+                            )
+                            .truncate(),
+                        ),
                 )
             });
         let mut menu = ui::column(cx)
@@ -161,7 +187,8 @@ impl Gallery {
         let mut sidebar = layout::sidebar(cx)
             .gap_2()
             .px(px(if compact { 6. } else { 12. }))
-            .py(px(if short { 6. } else { 12. }))
+            .pt_0()
+            .pb(px(if short { 6. } else { 12. }))
             .child(brand);
         for page in Page::ALL {
             if !compact && !short && matches!(page, Page::Controls | Page::Foundation) {
@@ -191,7 +218,23 @@ impl Gallery {
             } else {
                 layout::nav_item(key, icon, tr(cx, key), selected, cx)
             };
-            let item = item.on_click(cx.listener(move |this, _, _, cx| this.navigate(page, cx)));
+            let item = ui::row(cx)
+                .w_full()
+                .relative()
+                .justify_center()
+                .flex_shrink_0()
+                .child(item.on_click(cx.listener(move |this, _, _, cx| this.navigate(page, cx))))
+                .when(selected, |s| {
+                    s.child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .h(t.body + px(4.))
+                            .w(px(3.))
+                            .rounded_full()
+                            .bg(t.colors.accent),
+                    )
+                });
             if page == Page::Settings {
                 sidebar = sidebar
                     .child(
@@ -203,7 +246,7 @@ impl Gallery {
                             .id("navigation"),
                     )
                     .child(ui::divider(cx))
-                    .child(ui::row(cx).justify_center().flex_shrink_0().child(item));
+                    .child(item);
                 break;
             }
             menu = menu.child(item);
@@ -214,11 +257,12 @@ impl Gallery {
     pub(super) fn toolbar(&self, layout: Layout, w: &Window, cx: &mut Context<Self>) -> Div {
         let t = tokens(cx);
         let wide = !layout.short_header;
-        let label = tr(cx, "gallery-search");
+        let label = tr(cx, "gallery-find");
         let search = if wide {
             Button::new("quick-search")
                 .ghost()
-                .h(t.control)
+                .h(t.control + px(2.))
+                .w((layout.content * 0.52).min(t.body * 26.).max(t.body * 21.))
                 .px_3()
                 .tab_stop(true)
                 .border_1()
@@ -227,9 +271,10 @@ impl Gallery {
                 .accessibility_label(label.clone())
                 .child(
                     ui::row(cx)
+                        .w_full()
                         .text_color(t.colors.muted)
-                        .child(Icon::new(IconName::Search).size(t.body))
-                        .child(div().pr(t.padding).child(label))
+                        .child(Icon::new(IconName::Search).size(t.body + px(2.)))
+                        .child(div().flex_1().min_w_0().truncate().child(label))
                         .when_some(
                             Kbd::binding_for_action(&FindSection, Some("Gallery"), w),
                             |s, key| s.child(key.outline()),
@@ -237,54 +282,44 @@ impl Gallery {
                 )
         } else {
             ui::icon_button("quick-search", IconName::Search, label, cx)
-        };
+        }
+        .on_click(cx.listener(|this, _, w, cx| this.find_section(w, cx)));
         let (switch, next, mode) = if t.dark {
             (IconName::Sun, "tn-light", ThemeMode::Light)
         } else {
             (IconName::Moon, "tn-dark", ThemeMode::Dark)
         };
-        let accent = Popover::new("pick-accent")
-            .anchor(Anchor::TopRight)
-            .trigger(
-                ui::icon_button("accent-menu", IconName::Palette, tr(cx, "tn-accent"), cx)
-                    .text_color(t.colors.accent),
-            )
-            .content(|_, _, cx| {
-                let t = tokens(cx);
-                settings::accent_picker(cx)
-                    .w(t.control * 6. + t.gap * 5.)
-                    .py_0()
-            });
-        let actions = ui::row(cx)
-            .when(!wide, |s| s.gap_1())
-            .flex_shrink_0()
-            .child(search.on_click(cx.listener(|this, _, w, cx| this.find_section(w, cx))))
-            .child(accent)
-            .child(
-                ui::icon_button("mode-toggle", switch, tr(cx, next), cx)
-                    .on_click(move |_, w, cx| update_preferences(w, cx, |p| p.theme.mode = mode)),
-            );
-        let name = if layout.short_header && self.page == Page::Playground {
-            tr(cx, "gallery-playground")
-        } else if layout.content < t.body * 23. {
-            "TNEngine".into()
-        } else {
-            tr(cx, "gallery-name")
-        };
-        ui::row(cx)
+        let mut actions = ui::row(cx).when(!wide, |s| s.gap_1()).flex_shrink_0();
+        let toolbar = ui::row(cx)
             .justify_between()
             .px(layout.inset)
-            .h(t.control + px(if wide { 26. } else { 16. }))
+            .h(layout.header_height)
             .flex_shrink_0()
             .border_b_1()
-            .border_color(t.colors.border)
-            .child(
+            .border_color(t.colors.border);
+        let toolbar = if wide {
+            toolbar.child(search)
+        } else {
+            actions = actions.child(search);
+            toolbar.child(
                 div()
                     .min_w_0()
                     .truncate()
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(name),
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(tr(cx, self.page.info().1)),
             )
-            .child(actions)
+        };
+        toolbar.child(
+            actions
+                .child(appearance::picker(wide, cx))
+                .when(wide, |s| {
+                    s.child(div().h(t.body + px(4.)).w(px(1.)).bg(t.colors.border))
+                })
+                .child(
+                    ui::icon_button("mode-toggle", switch, tr(cx, next), cx).on_click(
+                        move |_, w, cx| update_preferences(w, cx, |p| p.theme.mode = mode),
+                    ),
+                ),
+        )
     }
 }
