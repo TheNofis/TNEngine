@@ -4,28 +4,13 @@ use tnengine::{
     components::{ActiveTheme, Colorize, button::Button, popover::Popover},
     gpui::{Anchor, Div, FontWeight, Pixels, relative},
     prelude::*,
+    ui::theme::{PALETTES, palette_name},
 };
-
-const PALETTES: [Palette; 4] = [
-    Palette::Graphite,
-    Palette::Slate,
-    Palette::Midnight,
-    Palette::Warm,
-];
-
-fn name(palette: Palette) -> &'static str {
-    match palette {
-        Palette::Graphite => "Graphite",
-        Palette::Slate => "Slate",
-        Palette::Midnight => "Midnight",
-        Palette::Warm => "Warm",
-    }
-}
 
 pub(super) fn picker(wide: bool, cx: &App) -> Popover {
     let t = tokens(cx);
     let label = tr(cx, "gallery-quick-theme");
-    let current = name(preferences(cx).theme.palette);
+    let current = palette_name(preferences(cx).theme.palette);
     let trigger = if wide {
         Button::new("accent-menu")
             .ghost()
@@ -198,7 +183,7 @@ fn palette_option(palette: Palette, preview: bool, cx: &App) -> Button {
     let t = tokens(cx);
     let current = preferences(cx).theme;
     let selected = current.palette == palette;
-    let name = name(palette);
+    let name = palette_name(palette);
     let fg = if selected {
         t.colors.accent
     } else {

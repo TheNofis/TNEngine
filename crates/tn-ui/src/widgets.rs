@@ -1,10 +1,8 @@
 //! Готовые элементы возвращают обычные типы GPUI и допускают дальнейшую настройку.
 use crate::{tokens, tr};
 use gpui::{App, Div, ElementId, Entity, FontWeight, SharedString, Window, div, prelude::*, px};
-/// Панель GPUI с перемещением фокуса стрелками вдоль выбранной оси.
-pub use gpui_base::Toolbar;
 use gpui_component::{
-    Icon, Selectable, Sizable, WindowExt,
+    Icon, Sizable, WindowExt,
     button::{Button, ButtonVariants},
     dialog::{DialogEntrance, DialogFooter},
     input::{Input, InputState},
@@ -121,49 +119,6 @@ pub fn icon_button(
         .tab_stop(true)
         .accessibility_label(label.clone())
         .tooltip(label)
-}
-
-/// Группа вариантов с общей подписью для экранного диктора.
-///
-/// Для каждого варианта задайте `.selected(...)` и `.on_click(...)`. Можно
-/// смешивать текстовые кнопки и кнопки с иконками. При недостатке места
-/// целые кнопки переходят на следующую строку. Стрелки влево и вправо
-/// перемещают фокус внутри группы, клавиша Enter подтверждает выбор.
-pub fn choice_group(
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
-    buttons: impl IntoIterator<Item = Button>,
-    cx: &App,
-) -> Toolbar {
-    let t = tokens(cx);
-    let c = t.colors;
-    Toolbar::new(id)
-        .flex()
-        .items_center()
-        .aria_label(label.into())
-        .min_w_0()
-        .max_w_full()
-        .flex_wrap()
-        .bg(c.surface)
-        .rounded(t.panel_radius)
-        .border_1()
-        .border_color(c.border)
-        .gap(px(2.))
-        .p(px(3.))
-        .children(buttons.into_iter().map(|button| {
-            let selected = button.is_selected();
-            button
-                .ghost()
-                .toggled(selected)
-                .font_weight(FontWeight::MEDIUM)
-                .border_1()
-                .border_color(c.border.opacity(0.))
-                .when(selected, |s| {
-                    s.bg(c.selected)
-                        .text_color(c.accent)
-                        .border_color(c.selection_outline())
-                })
-        }))
 }
 
 /// Поле с внешним состоянием. Одна сущность на всё время жизни поля.

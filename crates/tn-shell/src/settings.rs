@@ -3,10 +3,10 @@ use crate::{SaveState, Session, persistence, preferences};
 use gpui::{App, Div, Role, SharedString, Window, div, prelude::*, px};
 use gpui_component::{ActiveTheme, Disableable, Icon, Selectable, Sizable, button::ButtonVariants};
 use gpui_kit_assets::IconName;
-use tn_core::{Accent, Density, Palette, Preferences, ThemeMode};
+use tn_core::{Accent, Density, Preferences, ThemeMode};
 use tn_ui::{
     self as ui, Translations,
-    theme::{accent_color, apply_theme},
+    theme::{PALETTES, accent_color, apply_theme, palette_name},
     tokens, tr,
 };
 
@@ -96,18 +96,19 @@ pub fn mode_picker(cx: &App) -> Div {
 
 /// Палитра поверхностей, независимо от яркости и акцента.
 pub fn palette_picker(cx: &App) -> Div {
-    choices(
-        "tn-palette",
-        preferences(cx).theme.palette,
-        [
-            (Palette::Graphite, "Graphite".into()),
-            (Palette::Slate, "Slate".into()),
-            (Palette::Midnight, "Midnight".into()),
-            (Palette::Warm, "Warm".into()),
-        ],
-        |p, v| p.theme.palette = v,
-        cx,
-    )
+    let t = tokens(cx);
+    let current = preferences(cx).theme.palette;
+    let buttons = PALETTES.map(|palette| {
+        let label = palette_name(palette);
+        ui::button(label, label, cx)
+            .px(px(4.))
+            .min_w(t.body * 4.5)
+            .selected(palette == current)
+            .on_click(move |_, w, cx| update_preferences(w, cx, |p| p.theme.palette = palette))
+    });
+    let label = tr(cx, "tn-palette");
+    let group = ui::choice_pairs("tn-palette", label.clone(), buttons, cx).w(t.body * 21.);
+    ui::setting_row(label, group, cx)
 }
 
 /// Выбор акцента с текстовой подсказкой и отметкой текущего цвета.

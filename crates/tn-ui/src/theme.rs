@@ -5,6 +5,24 @@ use gpui_component::{Theme as ComponentTheme, ThemeMode as ComponentMode};
 use std::time::Duration;
 use tn_core::{Accent, Density, Palette, Theme, ThemeMode};
 
+/// Встроенные палитры в порядке показа в настройках и образцах.
+pub const PALETTES: [Palette; 4] = [
+    Palette::Graphite,
+    Palette::Slate,
+    Palette::Midnight,
+    Palette::Warm,
+];
+
+/// Название палитры, общее для всех языков интерфейса.
+pub const fn palette_name(palette: Palette) -> &'static str {
+    match palette {
+        Palette::Graphite => "Graphite",
+        Palette::Slate => "Slate",
+        Palette::Midnight => "Midnight",
+        Palette::Warm => "Warm",
+    }
+}
+
 /// Цвет для каждого визуального назначения. Используйте `tokens(cx).colors`.
 #[derive(Clone, Copy, Debug)]
 pub struct Colors {
@@ -282,12 +300,7 @@ mod tests {
     }
     #[test]
     fn text_remains_legible_for_all_presets() {
-        for palette in [
-            Palette::Graphite,
-            Palette::Slate,
-            Palette::Midnight,
-            Palette::Warm,
-        ] {
+        for palette in PALETTES {
             for accent in [
                 Accent::Blue,
                 Accent::Green,

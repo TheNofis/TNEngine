@@ -41,7 +41,7 @@ impl Timer {
                     });
                 }))
         });
-        ui::choice_group("presets", tr(cx, "timer-presets"), buttons, cx)
+        ui::choice_pairs("presets", tr(cx, "timer-presets"), buttons, cx)
             .flex_grow(1.)
             .bg(tokens(cx).colors.background)
     }
