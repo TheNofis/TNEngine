@@ -66,3 +66,11 @@ cx.observe(&fields, |_, _, cx| cx.notify()).detach();
 Сохрани `fields` у экрана. Собери `tnengine::components::form::v_form()` из вызовов `fields.read(cx).field("name", tr(cx, "app-name"), cx)` и аналогичных для остальных полей. Из кнопки вызови `fields.update(cx, |f, cx| f.submit(window, cx))`. Обрабатывай успешную отправку через `cx.subscribe_in(&fields, window, |this, fields, _: &FormSubmit, w, cx| ...)`. Enter и кнопка проходят одну проверку. Значения доступны через `fields.read(cx).form().value("name")`.
 
 После сохранения вызови `accept` для актуальной формы. Для ответа сервера подходит `set_error`, для отмены правок — `reset`. Программно меняй значения через `FormInputs::set`, чтобы проверка и ввод оставались согласованы. Форма хранит текст в памяти и не записывает его в общие настройки.
+
+## Системные функции и обновления
+
+Добавь к зависимости `tnengine` функции Cargo `desktop` и `updates` по потребности. Для системного автозапуска сохрани `cx.new(desktop::AutostartSetting::new)` и передай сущность в `settings::page`. Уведомления отправляй после завершения операции по выбору пользователя. Для глобальных сочетаний держи одну `Entity<desktop::Desktop>` и подписывайся на `DesktopEvent`. Внутри окна используй штатные `gpui::Action` и `gpui::KeyBinding`. См. [подключение и ограничения ОС](../../../docs/desktop.md).
+
+Для подписанных выпусков используй `Updates::github(repository, binary, public_key)?` и `.version(env!("CARGO_PKG_VERSION")).updates(updates)` на `Application`. Выбери `UpdateMode::Confirm`, если установку должен подтвердить пользователь. В `settings::page` действия и прогресс появятся автоматически. [Руководство издателя](../../../docs/updates.md) описывает подготовку ключа и файлов для каждой платформы. Проверяй установку на временной копии приложения.
+
+После `update_preferences` читай значения из `preferences(cx)`. Вместо повторного чтения файла используй `cx.global::<Session>().save_state()`. При `SaveState::Failed` доступен `settings::retry_save(window, cx)`.
