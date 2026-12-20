@@ -30,6 +30,9 @@ fn theme_respects_motion_preferences_and_search_contrast() {
                 apply_theme(theme, w, cx);
                 assert!(!tokens(cx).animations);
                 assert!(cx.theme().motion.duration_normal.is_zero());
+                assert_eq!(cx.theme().warning, tokens(cx).colors.warning);
+                assert_eq!(cx.theme().success, tokens(cx).colors.success);
+                assert_eq!(cx.theme().danger, tokens(cx).colors.danger);
                 assert_eq!(
                     cx.theme().list_highlight_foreground,
                     tokens(cx).colors.accent
@@ -42,6 +45,9 @@ fn theme_respects_motion_preferences_and_search_contrast() {
                 theme.accent = Accent::Violet;
                 apply_theme(theme, w, cx);
                 assert!(!tokens(cx).animations);
+                assert_eq!(cx.theme().warning, tokens(cx).colors.warning);
+                assert_eq!(cx.theme().success, tokens(cx).colors.success);
+                assert_eq!(cx.theme().danger, tokens(cx).colors.danger);
                 assert_eq!(
                     cx.theme().list_highlight_foreground,
                     tokens(cx).colors.accent

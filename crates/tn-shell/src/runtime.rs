@@ -1,4 +1,5 @@
-use gpui::{App, Global};
+use crate::persistence::Notice;
+use gpui::{AnyWindowHandle, App, Global};
 use tn_core::{AppInfo, AppPaths, Preferences, SettingsStore};
 
 /// Состояние фоновой записи последних изменений настроек.
@@ -24,7 +25,8 @@ pub struct Session {
     pub(crate) preferences: Preferences,
     pub(crate) save_state: SaveState,
     pub(crate) writer: Option<crate::persistence::Writer>,
-    pub(crate) notice: Option<&'static str>,
+    pub(crate) notice: Option<Notice>,
+    pub(crate) notice_window: Option<AnyWindowHandle>,
 }
 
 impl Global for Session {}
@@ -39,12 +41,16 @@ impl Session {
                 SaveState::Saved,
                 loaded.recovered.map(|path| {
                     log::warn!("Settings backup: {}", path.display());
-                    "tn-recovered"
+                    Notice::Recovered
                 }),
             ),
             Err(err) => {
                 log::warn!("Cannot load {}: {err}", store.path().display());
-                (defaults.clone(), SaveState::ReadOnly, Some("tn-read-only"))
+                (
+                    defaults.clone(),
+                    SaveState::ReadOnly,
+                    Some(Notice::ReadOnly),
+                )
             }
         };
         Self {
@@ -55,6 +61,7 @@ impl Session {
             save_state,
             writer: None,
             notice,
+            notice_window: None,
         }
     }
 

@@ -7,7 +7,7 @@ use gpui_component::Root;
 use gpui_kit_assets::AllAssets;
 use std::{borrow::Cow, cell::RefCell, rc::Rc};
 use tn_core::{AppInfo, AppPaths, Preferences, Theme, ThemeMode, i18n::Catalog};
-use tn_ui::{Translations, notify, theme::apply_theme, tr};
+use tn_ui::{Translations, theme::apply_theme};
 
 struct Assets(Option<Box<dyn AssetSource>>);
 impl AssetSource for Assets {
@@ -199,8 +199,8 @@ impl Application {
                     }
                     let view = cx.new(|cx| build(window, cx));
                     let root = cx.new(|cx| Root::new(view, window, cx));
-                    if let Some(key) = notice {
-                        window.defer(cx, move |w, cx| notify(tr(cx, key), w, cx));
+                    if let Some(notice) = notice {
+                        window.defer(cx, move |w, cx| notice.show(w, cx));
                     }
                     root
                 });

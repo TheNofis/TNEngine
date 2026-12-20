@@ -221,7 +221,11 @@ pub fn apply_theme(theme: Theme, window: &mut Window, cx: &mut App) {
         v.button_foreground = c.text;
         v.button_hover = c.hover;
         v.button_active = c.border;
-        // gpui-component использует danger для ошибок Field и обязательных полей.
+        // Field, Alert и уведомления используют те же цвета, что и экран приложения.
+        v.warning = c.warning;
+        v.warning_foreground = c.on_accent;
+        v.success = c.success;
+        v.success_foreground = c.on_accent;
         v.danger = c.danger;
         v.danger_foreground = c.on_accent;
         v.button_danger = c.danger;

@@ -1,6 +1,6 @@
 //! Разделы настроек можно размещать вместе или по отдельности.
 use crate::{SaveState, Session, persistence, preferences};
-use gpui::{App, Div, SharedString, Window, div, prelude::*, px};
+use gpui::{App, Div, Role, SharedString, Window, div, prelude::*, px};
 use gpui_component::{ActiveTheme, Disableable, Icon, Selectable, Sizable, button::ButtonVariants};
 use gpui_kit_assets::IconName;
 use tn_core::{Accent, Density, Palette, Preferences, ThemeMode};
@@ -270,12 +270,62 @@ pub fn switch_row(key: &'static str, label: impl Into<SharedString>, cx: &App) -
     )
 }
 
+fn save_notice(notice: persistence::Notice, pending: bool, cx: &App) -> impl IntoElement {
+    let t = tokens(cx);
+    let message = notice.message(cx);
+    let failed = notice == persistence::Notice::Failed;
+    let (icon, color) = if failed {
+        (IconName::CircleAlert, t.colors.danger)
+    } else {
+        (IconName::TriangleAlert, t.colors.warning)
+    };
+    ui::row(cx)
+        // Если пользователь видит всё сообщение и действие, отдельный тост
+        // закрыл бы их в маленьком окне. При прокрутке мимо блока он нужен.
+        .on_children_prepainted(move |children, w, cx| {
+            let visible = w.content_mask().bounds;
+            if cx.global::<Session>().notice_window == Some(w.window_handle())
+                && children
+                    .iter()
+                    .all(|bounds| bounds.is_contained_within(&visible))
+            {
+                w.defer(cx, move |w, cx| notice.dismiss_duplicate(w, cx));
+            }
+        })
+        .id("tn-settings-notice")
+        .role(Role::Alert)
+        .aria_label(message.clone())
+        .w_full()
+        .flex_wrap()
+        .rounded(t.panel_radius)
+        .border_1()
+        .border_color(color.opacity(0.35))
+        .bg(color.opacity(0.06))
+        .p(t.gap)
+        .child(
+            ui::row(cx)
+                .flex_basis(t.body * 20.)
+                .flex_grow_1()
+                .items_start()
+                .min_w_0()
+                .child(Icon::new(icon).mt(t.body * 0.3).text_color(color))
+                .child(div().flex_1().min_w_0().child(message)),
+        )
+        .when(failed, |s| {
+            s.child(
+                ui::button("tn-retry-save", tr(cx, "tn-retry-save"), cx)
+                    .icon(IconName::RotateCcw)
+                    .loading(pending)
+                    .on_click(|_, w, cx| retry_save(w, cx)),
+            )
+        })
+}
+
 /// Содержимое страницы. Передайте собственные группы через `extra`.
 /// Владелец страницы выбирает заголовок и контейнер прокрутки.
 pub fn page(cx: &App, extra: impl IntoElement) -> Div {
     let session = cx.global::<Session>();
     let info = &session.info;
-    let t = tokens(cx);
     let about = ui::column(cx)
         .max_w_full()
         .gap_0()
@@ -309,14 +359,12 @@ pub fn page(cx: &App, extra: impl IntoElement) -> Div {
         });
     let body = ui::column(cx)
         .w_full()
-        .when_some(session.notice, |s, key| {
-            s.child(div().text_color(t.colors.warning).child(tr(cx, key)))
-        })
-        .when(session.save_state() == SaveState::Failed, |s| {
-            s.child(
-                ui::button("tn-retry-save", tr(cx, "tn-retry"), cx)
-                    .on_click(|_, w, cx| retry_save(w, cx)),
-            )
+        .when_some(session.notice, |s, notice| {
+            s.child(save_notice(
+                notice,
+                session.save_state() == SaveState::Pending,
+                cx,
+            ))
         })
         .child(appearance(cx))
         .child(ui::divider(cx))

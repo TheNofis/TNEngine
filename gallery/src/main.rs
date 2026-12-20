@@ -136,7 +136,10 @@ impl Gallery {
             .max_w(Layout::MAX_WIDTH)
             .gap(t.padding + t.gap)
             .flex_shrink_0();
-        if self.page != Page::Playground {
+        // В узком окне название настроек уже есть на панели. Сохраняем место
+        // для сообщения о записи и кнопки повтора при крупном тексте.
+        let compact_settings = layout.short_header && self.page == Page::Settings;
+        if self.page != Page::Playground && !compact_settings {
             let (_, key, desc) = self.page.info();
             let header = ui::column(cx)
                 .gap_1()

@@ -1,11 +1,50 @@
 //! Последовательное сохранение предпочтений. Начатую запись нельзя отменять
 //! при следующем изменении, поскольку старый файл мог бы заменить новый.
 use crate::{SaveState, Session};
-use gpui::{AnyWindowHandle, App, AppContext, Window};
+use gpui::{AnyWindowHandle, App, AppContext, SharedString, Window};
+use gpui_component::{WindowExt, notification::Notification};
 use smol::channel::{self, Sender};
 use std::io;
 use tn_core::{Preferences, SettingsStore};
-use tn_ui::{notify, tr};
+use tn_ui::tr;
+
+/// Сообщение о файле настроек для страницы и слоя уведомлений окна.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Notice {
+    Recovered,
+    ReadOnly,
+    Failed,
+}
+
+impl Notice {
+    pub(crate) fn message(self, cx: &App) -> SharedString {
+        let key = match self {
+            Self::Recovered => "tn-recovered",
+            Self::ReadOnly => "tn-read-only",
+            Self::Failed => "tn-save-failed",
+        };
+        tr(cx, key)
+    }
+
+    pub(crate) fn show(self, window: &mut Window, cx: &mut App) {
+        let message = self.message(cx);
+        let notification = match self {
+            Self::Failed => Notification::error(message),
+            Self::Recovered | Self::ReadOnly => Notification::warning(message),
+        };
+        // У окна одно актуальное сообщение о настройках, даже при серии правок.
+        window.push_notification(notification.id::<Self>(), cx);
+        cx.global_mut::<Session>().notice_window = Some(window.window_handle());
+    }
+
+    pub(crate) fn dismiss_duplicate(self, window: &mut Window, cx: &mut App) {
+        let session = cx.global::<Session>();
+        if session.notice == Some(self) && session.notice_window == Some(window.window_handle()) {
+            cx.global_mut::<Session>().notice_window = None;
+            window.remove_notification::<Self>(cx);
+        }
+    }
+}
 
 struct Snapshot {
     revision: u64,
@@ -81,7 +120,7 @@ impl Writer {
 pub(crate) fn save(window: &mut Window, cx: &mut App) {
     let session = cx.global::<Session>();
     if !session.can_save() {
-        notify(tr(cx, "tn-read-only"), window, cx);
+        Notice::ReadOnly.show(window, cx);
         return;
     }
     let handle = window.window_handle();
@@ -94,15 +133,16 @@ pub(crate) fn save(window: &mut Window, cx: &mut App) {
     let writer = session.writer.as_mut().unwrap();
     writer.window = handle;
     writer.revision += 1;
+    // Предыдущая ошибка остаётся видимой до результата повторной записи.
     session.save_state = SaveState::Pending;
-    session.notice = None;
     let snapshot = Snapshot {
         revision: writer.revision,
         preferences: session.preferences.clone(),
     };
     if writer.sender.force_send(snapshot).is_err() {
         session.save_state = SaveState::ReadOnly;
-        session.notice = Some("tn-read-only");
+        session.notice = Some(Notice::ReadOnly);
+        Notice::ReadOnly.show(window, cx);
     }
 }
 
@@ -117,12 +157,16 @@ fn complete(revision: u64, state: SaveState, cx: &mut App) {
     let session = cx.global_mut::<Session>();
     session.save_state = state;
     session.notice = match state {
-        SaveState::ReadOnly => Some("tn-read-only"),
-        SaveState::Failed => Some("tn-save-failed"),
+        SaveState::ReadOnly => Some(Notice::ReadOnly),
+        SaveState::Failed => Some(Notice::Failed),
         _ => None,
     };
-    if let Some(key) = session.notice {
-        let _ = cx.update_window(handle, |_, window, cx| notify(tr(cx, key), window, cx));
+    if let Some(notice) = session.notice {
+        let _ = cx.update_window(handle, |_, window, cx| notice.show(window, cx));
+    } else if let Some(handle) = session.notice_window.take() {
+        let _ = cx.update_window(handle, |_, window, cx| {
+            window.remove_notification::<Notice>(cx)
+        });
     }
     cx.refresh_windows();
 }

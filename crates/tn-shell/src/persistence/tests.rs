@@ -7,15 +7,25 @@ use std::{cell::Cell, fs, path::Path, rc::Rc, sync::mpsc, time::Duration};
 use tn_core::{AppInfo, AppPaths, Theme, i18n::Catalog};
 use tn_ui::Translations;
 
-struct Page;
+enum Page {
+    Empty,
+    Settings,
+}
 
 impl Render for Page {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        gpui::div()
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        match self {
+            Self::Empty => gpui::div(),
+            Self::Settings => settings::standard_page(cx),
+        }
     }
 }
 
-fn run(path: &Path, test: impl AsyncFnOnce(WindowHandle<Root>, &mut AsyncApp) + 'static) {
+fn run(
+    path: &Path,
+    page: Page,
+    test: impl AsyncFnOnce(WindowHandle<Root>, &mut AsyncApp) + 'static,
+) {
     let paths = AppPaths {
         config: path.into(),
         data: path.join("data"),
@@ -37,7 +47,7 @@ fn run(path: &Path, test: impl AsyncFnOnce(WindowHandle<Root>, &mut AsyncApp) + 
             ));
             let window = cx.open_window(Default::default(), |w, cx| {
                 tn_ui::theme::apply_theme(Theme::default(), w, cx);
-                let view = cx.new(|_| Page);
+                let view = cx.new(|_| page);
                 cx.new(|cx| Root::new(view, w, cx))
             });
             cx.spawn(async move |cx| {
@@ -72,7 +82,7 @@ fn writes_are_serial_and_quitting_flushes_the_latest_change() {
     let tmp = tempfile::tempdir().unwrap();
     let store = SettingsStore::new(tmp.path());
     let (observed, changes) = mpsc::channel();
-    run(tmp.path(), async move |window, cx| {
+    run(tmp.path(), Page::Empty, async move |window, cx| {
         let (ready, active) = channel::bounded(1);
         let (release, wait) = mpsc::channel();
         window
@@ -124,7 +134,7 @@ fn writes_are_serial_and_quitting_flushes_the_latest_change() {
 fn can_retry_the_same_values_but_never_overwrite_an_unknown_schema() {
     let tmp = tempfile::tempdir().unwrap();
     let store = SettingsStore::new(tmp.path());
-    run(tmp.path(), async move |window, cx| {
+    run(tmp.path(), Page::Empty, async move |window, cx| {
         fs::create_dir(store.path()).unwrap();
         window
             .update(cx, |_, w, cx| {
@@ -134,9 +144,16 @@ fn can_retry_the_same_values_but_never_overwrite_an_unknown_schema() {
         wait_for(SaveState::Failed, cx).await;
         fs::remove_dir(store.path()).unwrap();
         window
-            .update(cx, |_, w, cx| settings::retry_save(w, cx))
+            .update(cx, |_, w, cx| {
+                assert_eq!(cx.global::<Session>().notice, Some(Notice::Failed));
+                assert_eq!(w.notifications(cx).len(), 1);
+                settings::retry_save(w, cx);
+                assert_eq!(cx.global::<Session>().save_state(), SaveState::Pending);
+                assert_eq!(cx.global::<Session>().notice, Some(Notice::Failed));
+            })
             .unwrap();
         wait_for(SaveState::Saved, cx).await;
+        cx.update(|cx| assert_eq!(cx.global::<Session>().notice, None));
         let saved = store.load(&Preferences::default()).unwrap();
         assert_eq!(saved.preferences.language.as_deref(), Some("ru"));
 
@@ -152,9 +169,39 @@ fn can_retry_the_same_values_but_never_overwrite_an_unknown_schema() {
             .update(cx, |_, w, cx| {
                 assert!(!cx.global::<Session>().can_save());
                 settings::retry_save(w, cx);
+                for size in 16..=19 {
+                    update_preferences(w, cx, |p| p.theme.font_size = size);
+                }
+                assert_eq!(w.notifications(cx).len(), 1);
+                assert_eq!(cx.global::<Session>().notice, Some(Notice::ReadOnly));
                 assert_eq!(cx.global::<Session>().save_state(), SaveState::ReadOnly);
             })
             .unwrap();
         assert_eq!(fs::read(store.path()).unwrap(), future);
+    });
+}
+
+#[test]
+fn visible_settings_explain_recovery_without_an_overlay() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(SettingsStore::new(tmp.path()).path(), b"broken").unwrap();
+    run(tmp.path(), Page::Settings, async move |window, cx| {
+        AnyWindowHandle::from(window)
+            .update(cx, |_, w, cx| {
+                let notice = cx.global::<Session>().notice.unwrap();
+                assert_eq!(notice, Notice::Recovered);
+                notice.show(w, cx);
+                assert_eq!(
+                    cx.global::<Session>().notice_window,
+                    Some(w.window_handle())
+                );
+                w.draw(cx).clear(cx);
+            })
+            .unwrap();
+        cx.update(|cx| {
+            let session = cx.global::<Session>();
+            assert_eq!(session.notice, Some(Notice::Recovered));
+            assert_eq!(session.notice_window, None);
+        });
     });
 }
