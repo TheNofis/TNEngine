@@ -10,3 +10,9 @@ workspace = true
 
 [dependencies]
 gpui_platform.workspace = true
+tn-core.workspace = true
+tn-ui.workspace = true
+gpui.workspace = true
+gpui-component.workspace = true
+gpui-kit-assets.workspace = true
+log = "0.4"

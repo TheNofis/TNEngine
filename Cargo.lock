@@ -6163,7 +6163,13 @@ dependencies = [
 name = "tn-shell"
 version = "0.1.0"
 dependencies = [
+ "gpui",
+ "gpui-component",
+ "gpui-kit-assets",
  "gpui_platform",
+ "log",
+ "tn-core",
+ "tn-ui",
 ]
 
 [[package]]
