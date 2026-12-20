@@ -2,7 +2,7 @@
 use super::{Gallery, Page};
 use tnengine::{
     components::{ActiveTheme, form::v_form},
-    gpui::{Div, FontWeight, Pixels, SharedString},
+    gpui::{Axis, Div, FontWeight, Pixels, SharedString},
     prelude::*,
 };
 
@@ -189,7 +189,12 @@ impl Gallery {
     fn section_search(&self, cx: &Context<Self>) -> Div {
         let t = tokens(cx);
         let matches = self.fields.matches(cx).collect::<Vec<_>>();
-        let mut results = ui::column(cx).gap(px(2.));
+        let mut results = ui::Toolbar::new("section-results")
+            .axis(Axis::Vertical)
+            .aria_label(tr(cx, "gallery-sections"))
+            .flex()
+            .flex_col()
+            .gap(px(2.));
         if matches.is_empty() {
             results = results.child(
                 ui::state_view(ui::State::Empty, tr(cx, "gallery-help"), cx)

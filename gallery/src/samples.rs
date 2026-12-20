@@ -1,7 +1,7 @@
 use super::{Gallery, Layout, Page, playground::Example};
 use tnengine::{
     components::{ActiveTheme, button::Button},
-    gpui::{Div, Pixels, Stateful},
+    gpui::{Div, Pixels},
     prelude::*,
 };
 
@@ -116,7 +116,7 @@ impl Gallery {
             .child(theme)
     }
 
-    pub(super) fn feedback_picker(&self, layout: Layout, cx: &Context<Self>) -> Stateful<Div> {
+    pub(super) fn feedback_picker(&self, layout: Layout, cx: &Context<Self>) -> ui::Toolbar {
         use ui::State::*;
         let variants = [
             (Empty, "gallery-empty"),

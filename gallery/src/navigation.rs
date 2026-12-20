@@ -152,11 +152,12 @@ impl Gallery {
     pub(super) fn nav(&self, layout: Layout, height: Pixels, cx: &mut Context<Self>) -> Div {
         let t = tokens(cx);
         let compact = layout.compact;
+        let inset = px(if compact { 6. } else { 12. });
         let short = height < (t.control + t.gap) * Page::ALL.len() as f32 + px(208.);
         let brand = ui::row(cx)
             .h(layout.header_height)
             .flex_shrink_0()
-            .pl(if compact { px(0.) } else { px(8.) })
+            .when(!compact, |s| s.pl(inset + px(8.)).pr(inset))
             .when(compact, |s| s.justify_center())
             .child(
                 Icon::new(IconName::Component)
@@ -185,15 +186,25 @@ impl Gallery {
                         ),
                 )
             });
+        // Отступ внутри прокрутки оставляет место для внешней рамки фокуса.
         let mut menu = ui::column(cx)
+            .px(inset)
+            .py(px(4.))
             .gap(px(4.))
             .when(compact, |s| s.items_center());
-        let mut sidebar = layout::sidebar(cx)
-            .gap_2()
-            .px(px(if compact { 6. } else { 12. }))
-            .pt_0()
+        let sidebar = layout::sidebar(cx)
+            .gap_1()
+            .p_0()
             .pb(px(if short { 6. } else { 12. }))
             .child(brand);
+        let mut sections = ui::Toolbar::new("sidebar-sections")
+            .axis(gpui::Axis::Vertical)
+            .aria_label(tr(cx, "gallery-sections"))
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .gap_1();
         for page in Page::ALL {
             if !compact && !short && matches!(page, Page::Controls | Page::Foundation) {
                 let section = if page == Page::Controls {
@@ -240,7 +251,7 @@ impl Gallery {
                     )
                 });
             if page == Page::Settings {
-                sidebar = sidebar
+                sections = sections
                     .child(
                         div()
                             .flex_1()
@@ -249,13 +260,19 @@ impl Gallery {
                             .overflow_y_scrollbar()
                             .id("navigation"),
                     )
-                    .child(ui::divider(cx))
-                    .child(item);
+                    .child(
+                        ui::column(cx)
+                            .flex_shrink_0()
+                            .px(inset)
+                            .gap_2()
+                            .child(ui::divider(cx))
+                            .child(item),
+                    );
                 break;
             }
             menu = menu.child(item);
         }
-        sidebar
+        sidebar.child(sections)
     }
 
     pub(super) fn toolbar(&self, layout: Layout, w: &Window, cx: &mut Context<Self>) -> Div {

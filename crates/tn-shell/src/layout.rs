@@ -56,6 +56,8 @@ pub fn nav_item(
     };
     let mut button = Button::new(id)
         .ghost()
+        .border_1()
+        .border_color(t.colors.border.opacity(0.))
         .w_full()
         .h(t.control + t.gap)
         .accessibility_label(label.clone())

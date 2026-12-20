@@ -51,7 +51,14 @@ impl Render for Workspace {
             px(210.)
         };
         let inset = if compact { px(12.) } else { t.padding };
-        let mut menu = layout::sidebar(cx).when(compact, |s| s.items_center().px_2());
+        let sidebar = layout::sidebar(cx).when(compact, |s| s.px_2());
+        let mut menu = ui::Toolbar::new("navigation")
+            .axis(gpui::Axis::Vertical)
+            .aria_label(tr(cx, "app-sections"))
+            .flex()
+            .flex_col()
+            .gap(t.gap)
+            .when(compact, |s| s.items_center());
         for (page, icon, key) in [
             (Page::Counter, IconName::Plus, "app-counter"),
             (Page::Settings, IconName::Settings, "tn-settings"),
@@ -95,6 +102,6 @@ impl Render for Workspace {
                     .into_any_element()
             }
         };
-        layout::split(rail, menu, content, cx)
+        layout::split(rail, sidebar.child(menu), content, cx)
     }
 }

@@ -52,6 +52,7 @@ gallery-palette-copied = Palette copied
 gallery-typography = Typography
 gallery-one = Single pane
 gallery-two = Two panes
+gallery-folders = Folders
 gallery-inbox = Inbox
 gallery-archive = Archive
 gallery-detail = Workspace

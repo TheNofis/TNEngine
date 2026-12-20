@@ -1,9 +1,8 @@
 //! Готовые элементы возвращают обычные типы GPUI и допускают дальнейшую настройку.
 use crate::{tokens, tr};
-use gpui::{
-    App, Div, ElementId, Entity, FontWeight, Role, SharedString, Stateful, Window, div, prelude::*,
-    px,
-};
+use gpui::{App, Div, ElementId, Entity, FontWeight, SharedString, Window, div, prelude::*, px};
+/// Панель GPUI с перемещением фокуса стрелками вдоль выбранной оси.
+pub use gpui_base::Toolbar;
 use gpui_component::{
     Icon, Selectable, Sizable, WindowExt,
     button::{Button, ButtonVariants},
@@ -97,10 +96,13 @@ pub fn icon_button(
     cx: &App,
 ) -> Button {
     let label = label.into();
+    let t = tokens(cx);
     Button::new(id)
         .ghost()
         .icon(icon)
-        .size(tokens(cx).control)
+        .size(t.control)
+        .border_1()
+        .border_color(t.colors.border.opacity(0.))
         .tab_stop(true)
         .accessibility_label(label.clone())
         .tooltip(label)
@@ -110,18 +112,19 @@ pub fn icon_button(
 ///
 /// Для каждого варианта задайте `.selected(...)` и `.on_click(...)`. Можно
 /// смешивать текстовые кнопки и кнопки с иконками. При недостатке места
-/// целые кнопки переходят на следующую строку.
+/// целые кнопки переходят на следующую строку. Стрелки влево и вправо
+/// перемещают фокус внутри группы, клавиша Enter подтверждает выбор.
 pub fn choice_group(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     buttons: impl IntoIterator<Item = Button>,
     cx: &App,
-) -> Stateful<Div> {
+) -> Toolbar {
     let t = tokens(cx);
     let c = t.colors;
-    row(cx)
-        .id(id)
-        .role(Role::Group)
+    Toolbar::new(id)
+        .flex()
+        .items_center()
         .aria_label(label.into())
         .min_w_0()
         .max_w_full()
@@ -136,7 +139,7 @@ pub fn choice_group(
             let selected = button.is_selected();
             button
                 .ghost()
-                .aria_selected(selected)
+                .toggled(selected)
                 .font_weight(FontWeight::MEDIUM)
                 .border_1()
                 .border_color(c.border.opacity(0.))

@@ -52,6 +52,7 @@ gallery-palette-copied = Палитра скопирована
 gallery-typography = Типографика
 gallery-one = Одна панель
 gallery-two = Две панели
+gallery-folders = Папки
 gallery-inbox = Входящие
 gallery-archive = Архив
 gallery-detail = Рабочая область

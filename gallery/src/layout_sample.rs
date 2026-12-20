@@ -2,7 +2,7 @@
 use super::{Gallery, Layout};
 use tnengine::{
     components::ActiveTheme,
-    gpui::{Div, Pixels, Stateful},
+    gpui::{Axis, Div, Pixels},
     prelude::*,
 };
 
@@ -41,7 +41,7 @@ impl Panes {
 }
 
 impl Gallery {
-    pub(super) fn layout_picker(&self, layout: Layout, cx: &Context<Self>) -> Stateful<Div> {
+    pub(super) fn layout_picker(&self, layout: Layout, cx: &Context<Self>) -> ui::Toolbar {
         let buttons = [
             (false, "gallery-one", IconName::RectangleHorizontal),
             (true, "gallery-two", IconName::PanelLeft),
@@ -83,9 +83,17 @@ impl Gallery {
                 cx.notify();
             }))
         });
+        let menu = ui::Toolbar::new("sample-menu")
+            .axis(Axis::Vertical)
+            .aria_label(tr(cx, "gallery-folders"))
+            .flex()
+            .flex_col()
+            .gap(t.gap)
+            .when(panes.compact, |s| s.items_center())
+            .children(items);
         layout::sidebar(cx)
-            .when(panes.compact, |s| s.items_center().px_2())
-            .children(items)
+            .when(panes.compact, |s| s.px_2())
+            .child(menu)
     }
 
     fn menu_width(&self, panes: Panes, cx: &Context<Self>) -> Div {

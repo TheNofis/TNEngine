@@ -143,9 +143,11 @@ pub fn accent_picker(cx: &App) -> Div {
         gpui_component::button::Button::new(key)
             .ghost()
             .size(t.control)
+            .border_1()
+            .border_color(t.colors.border.opacity(0.))
             .px_0()
             .tab_stop(true)
-            .aria_selected(selected)
+            .toggled(selected)
             .accessibility_label(label.clone())
             .tooltip(label)
             .child(sample)
@@ -154,7 +156,11 @@ pub fn accent_picker(cx: &App) -> Div {
     // В узком окне сжимаем промежутки до компактных 6 px, сохраняя
     // размер каждой кнопки и обычный отступ при достаточной ширине.
     let count = buttons.len() as f32;
-    let colors = ui::row(cx)
+    let colors = ui::Toolbar::new("tn-accent")
+        .aria_label(tr(cx, "tn-accent"))
+        .flex()
+        .items_center()
+        .gap_y(t.gap)
         .w(t.control * count + t.gap * (count - 1.))
         .max_w_full()
         .min_w_0()

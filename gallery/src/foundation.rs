@@ -1,7 +1,7 @@
 //! Справочник текущей темы. Имена цветов совпадают с полями `ui::Colors`.
 use tnengine::{
     components::{ActiveTheme, Colorize, button::Button},
-    gpui::{ClipboardItem, Div, FontWeight, Hsla, Pixels},
+    gpui::{Axis, ClipboardItem, Div, FontWeight, Hsla, Pixels},
     prelude::*,
 };
 
@@ -94,15 +94,16 @@ fn swatch((name, color): Swatch, stacked: bool, cx: &App) -> Button {
 }
 
 fn color_group(title: &'static str, group: [Swatch; 7], stacked: bool, cx: &App) -> Div {
+    let rows = ui::Toolbar::new(title)
+        .axis(Axis::Vertical)
+        .aria_label(tr(cx, title))
+        .flex()
+        .flex_col()
+        .children(group.map(|item| swatch(item, stacked, cx)));
     ui::column(cx)
         .min_w_0()
         .child(ui::heading(tr(cx, title), cx))
-        .child(
-            ui::card(cx)
-                .p(px(4.))
-                .gap_0()
-                .children(group.map(|item| swatch(item, stacked, cx))),
-        )
+        .child(ui::card(cx).p(px(4.)).child(rows))
 }
 
 fn typography(width: Pixels, cx: &App) -> Div {

@@ -1,3 +1,4 @@
+app-sections = Разделы
 app-counter = Счётчик
 app-step = Считать по пять
 app-clear = Обнулить
