@@ -1,11 +1,18 @@
-use super::{Gallery, Page};
+use super::{Gallery, Layout, Page, playground::Example};
 use tnengine::{
-    gpui::{Div, Pixels},
+    components::{ActiveTheme, button::Button},
+    gpui::{Div, Pixels, Stateful},
     prelude::*,
 };
 
 impl Gallery {
-    pub(super) fn controls(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn customize_button(&self, cx: &Context<Self>) -> Button {
+        ui::button("customize-button", tr(cx, "gallery-customize-button"), cx)
+            .icon(IconName::SlidersHorizontal)
+            .on_click(cx.listener(|this, _, _, cx| this.open_example(Example::Button, cx)))
+    }
+
+    pub(super) fn controls(&self, width: Pixels, cx: &Context<Self>) -> Div {
         let t = tokens(cx);
         let labels = preferences(cx)
             .switches
@@ -36,19 +43,20 @@ impl Gallery {
                 }))
             }),
         );
-        let actions = ui::row(cx)
-            .flex_wrap()
-            .child(
+        let actions = [
+            (
                 ui::button("add", tr(cx, "gallery-add"), cx)
                     .primary()
                     .icon(IconName::Plus)
                     .on_click(|_, w, cx| ui::notify(tr(cx, "gallery-added"), w, cx)),
-            )
-            .child(
+                ".primary()",
+            ),
+            (
                 ui::button("edit", tr(cx, "gallery-edit"), cx)
                     .on_click(cx.listener(|this, _, _, cx| this.navigate(Page::Fields, cx))),
-            )
-            .child(
+                "ui::button(…)",
+            ),
+            (
                 ui::button("delete", tr(cx, "gallery-delete"), cx)
                     .danger()
                     .on_click(|_, w, cx| {
@@ -56,29 +64,56 @@ impl Gallery {
                             ui::notify(tr(cx, "gallery-confirmed"), w, cx)
                         })
                     }),
-            )
-            .child(ui::button("disabled", tr(cx, "gallery-disabled"), cx).disabled(true));
+                ".danger()",
+            ),
+            (
+                ui::button("disabled", tr(cx, "gallery-disabled"), cx).disabled(true),
+                ".disabled(true)",
+            ),
+        ];
+        let inner = width - t.padding * 2. - px(2.);
+        let cell = t.caption * 9.25;
+        let cols = if inner >= cell * 4. + t.padding * 3. {
+            4
+        } else if inner >= cell * 2. + t.padding {
+            2
+        } else {
+            1
+        };
+        let buttons =
+            div()
+                .grid()
+                .grid_cols(cols)
+                .gap(t.padding)
+                .children(actions.map(|(button, method)| {
+                    ui::column(cx).min_w_0().items_center().child(button).child(
+                        ui::caption(method, cx).font_family(cx.theme().mono_font_family.clone()),
+                    )
+                }));
+        let labels = settings::switch_row("gallery.labels", tr(cx, "gallery-show-labels"), cx)
+            .when(inner >= t.body * 26., |s| s.w(t.body * 13.));
         let sample = ui::card(cx)
-            .p(t.padding + px(6.))
             .gap(t.padding)
-            .child(actions)
+            .child(buttons)
             .child(ui::divider(cx))
             .child(
                 ui::row(cx)
                     .flex_wrap()
                     .justify_between()
-                    .child(ui::caption(tr(cx, "gallery-shortcuts"), cx))
-                    .child(tools),
-            );
+                    .child(ui::heading(tr(cx, "gallery-shortcuts"), cx))
+                    .child(labels),
+            )
+            .child(tools);
         let theme = ui::column(cx)
             .gap_1()
             .child(ui::heading(tr(cx, "gallery-theme"), cx))
             .child(settings::mode_picker(cx))
-            .child(ui::divider(cx))
             .child(settings::palette_picker(cx))
-            .child(ui::divider(cx))
             .child(settings::accent_picker(cx));
-        ui::column(cx).gap(px(30.)).child(sample).child(theme)
+        ui::column(cx)
+            .gap(t.padding + t.gap)
+            .child(sample)
+            .child(theme)
     }
 
     pub(super) fn fields(&self, cx: &mut Context<Self>) -> Div {
@@ -151,53 +186,61 @@ impl Gallery {
             .child(form)
     }
 
-    pub(super) fn feedback(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn feedback_picker(&self, layout: Layout, cx: &Context<Self>) -> Stateful<Div> {
         use ui::State::*;
         let variants = [
             (Empty, "gallery-empty"),
             (Loading, "gallery-pending"),
             (Error, "gallery-failure"),
         ];
-        let choices =
-            ui::row(cx)
-                .flex_wrap()
-                .children(variants.into_iter().map(|(state, label)| {
-                    ui::button(label, tr(cx, label), cx)
-                        .when(self.feedback == state, |s| s.primary())
-                        .aria_selected(state == self.feedback)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.feedback = state;
-                            cx.notify();
-                        }))
-                }));
+        let buttons = variants.map(|(state, label)| {
+            ui::button(label, tr(cx, label), cx)
+                .selected(self.feedback == state)
+                .when(layout.short_header, |s| s.px(px(4.)).flex_grow(1.))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.feedback = state;
+                    cx.notify();
+                }))
+        });
+        ui::choice_group("states", tr(cx, "gallery-feedback"), buttons, cx)
+            .when(layout.short_header, |s| s.w_full())
+    }
+
+    pub(super) fn feedback(&self, cx: &Context<Self>) -> Div {
+        use ui::State::*;
         let message = match self.feedback {
             Empty => "gallery-empty-detail",
             Loading => "gallery-busy",
             Error => "gallery-failed",
         };
-        let preview = ui::panel(cx)
-            .min_h(px(210.))
-            .rounded(tokens(cx).panel_radius)
-            .justify_center()
-            .child(ui::state_view(self.feedback, tr(cx, message), cx).when(
-                self.feedback == Error,
-                |s| {
-                    s.child(
-                        ui::button("retry", tr(cx, "tn-retry"), cx).on_click(cx.listener(
-                            |this, _, w, cx| {
-                                this.feedback = Empty;
-                                cx.notify();
-                                ui::notify(tr(cx, "gallery-again"), w, cx);
-                            },
-                        )),
-                    )
+        let action = match self.feedback {
+            Empty => ui::button("new-project", tr(cx, "gallery-create-project"), cx)
+                .icon(IconName::Plus)
+                .primary()
+                .on_click(cx.listener(|this, _, _, cx| this.navigate(Page::Fields, cx))),
+            Loading => ui::button("cancel-load", tr(cx, "tn-cancel"), cx).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.feedback = Empty;
+                    cx.notify();
                 },
-            ));
+            )),
+            Error => ui::button("retry", tr(cx, "tn-retry"), cx)
+                .icon(IconName::RotateCcw)
+                .on_click(cx.listener(|this, _, w, cx| {
+                    this.feedback = Empty;
+                    cx.notify();
+                    ui::notify(tr(cx, "gallery-again"), w, cx);
+                })),
+        };
+        let t = tokens(cx);
+        let preview = ui::card(cx).min_h(t.body * 16.).justify_center().child(
+            ui::state_view(self.feedback, tr(cx, message), cx)
+                .px_0()
+                .child(action.mt(t.gap)),
+        );
         ui::column(cx)
-            .gap(tokens(cx).padding)
-            .child(choices)
+            .gap(t.padding)
             .child(preview)
-            .child(ui::divider(cx))
             .child(ui::heading(tr(cx, "gallery-actions"), cx))
             .child(
                 ui::row(cx)
@@ -216,91 +259,6 @@ impl Gallery {
                                 })
                             }),
                     ),
-            )
-    }
-
-    pub(super) fn layout_sample(&self, width: Pixels, cx: &mut Context<Self>) -> Div {
-        let controls = ui::row(cx).flex_wrap().children(
-            [(false, "gallery-one"), (true, "gallery-two")]
-                .into_iter()
-                .map(|(two, key)| {
-                    ui::button(key, tr(cx, key), cx)
-                        .when(self.split == two, |s| s.primary())
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.split = two;
-                            cx.notify();
-                        }))
-                }),
-        );
-        let detail = ui::panel(cx)
-            .size_full()
-            .items_center()
-            .justify_center()
-            .child(
-                Icon::new(if self.archive {
-                    IconName::Archive
-                } else {
-                    IconName::Inbox
-                })
-                .large()
-                .text_color(tokens(cx).colors.accent),
-            )
-            .child(ui::heading(
-                tr(
-                    cx,
-                    if self.archive {
-                        "gallery-archive"
-                    } else {
-                        "gallery-inbox"
-                    },
-                ),
-                cx,
-            ))
-            .child(ui::caption(tr(cx, "gallery-detail"), cx));
-        let content = if self.split {
-            let compact = width < tokens(cx).body * 26.;
-            let side = layout::sidebar(cx)
-                .when(compact, |s| s.items_center().px_2())
-                .children(
-                    [
-                        (false, "gallery-inbox", IconName::Inbox),
-                        (true, "gallery-archive", IconName::Archive),
-                    ]
-                    .into_iter()
-                    .map(|(archive, key, icon)| {
-                        let selected = self.archive == archive;
-                        let button = if compact {
-                            ui::icon_button(key, icon, tr(cx, key), cx)
-                                .selected(selected)
-                                .aria_selected(selected)
-                                .when(selected, |s| {
-                                    s.bg(tokens(cx).colors.selected)
-                                        .text_color(tokens(cx).colors.accent)
-                                })
-                        } else {
-                            layout::nav_item(key, icon, tr(cx, key), selected, cx)
-                        };
-                        button.on_click(cx.listener(move |this, _, _, cx| {
-                            this.archive = archive;
-                            cx.notify();
-                        }))
-                    }),
-                );
-            layout::split(if compact { px(64.) } else { px(190.) }, side, detail, cx)
-        } else {
-            layout::page(cx).child(detail)
-        };
-        ui::column(cx)
-            .gap(tokens(cx).padding)
-            .child(controls)
-            .child(
-                div()
-                    .h(px(310.))
-                    .rounded(tokens(cx).panel_radius)
-                    .overflow_hidden()
-                    .border_1()
-                    .border_color(tokens(cx).colors.border)
-                    .child(content),
             )
     }
 }

@@ -71,6 +71,11 @@ impl Gallery {
         cx.notify();
     }
 
+    pub(super) fn open_example(&mut self, example: Example, cx: &mut Context<Self>) {
+        self.navigate(Page::Playground, cx);
+        self.playground.update(cx, |pg, cx| pg.select(example, cx));
+    }
+
     pub(super) fn find_section(&self, w: &mut Window, cx: &mut Context<Self>) {
         if w.has_active_dialog(cx) {
             return;
@@ -131,8 +136,7 @@ impl Gallery {
                         } else if index.section == 1
                             && let Some(&example) = Example::ALL.get(index.row)
                         {
-                            this.navigate(Page::Playground, cx);
-                            this.playground.update(cx, |pg, cx| pg.select(example, cx));
+                            this.open_example(example, cx);
                         }
                         this.focus.focus(w, cx);
                     });

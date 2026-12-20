@@ -1,6 +1,7 @@
 //! Интерактивная галерея TNEngine.
 mod appearance;
 mod foundation;
+mod layout_sample;
 mod navigation;
 mod playground;
 mod samples;
@@ -84,6 +85,7 @@ struct Gallery {
     name: Entity<InputState>,
     feedback: ui::State,
     split: bool,
+    sidebar_width: Pixels,
     archive: bool,
 }
 
@@ -131,6 +133,7 @@ impl Gallery {
             name,
             feedback: ui::State::Empty,
             split: true,
+            sidebar_width: layout_sample::INITIAL_WIDTH,
             archive: false,
         }
     }
@@ -153,14 +156,21 @@ impl Gallery {
                     s.child(ui::title(tr(cx, key), cx))
                 })
                 .child(div().text_color(t.colors.muted).child(tr(cx, desc)));
-            content = if self.page == Page::Foundation {
+            let action = match self.page {
+                Page::Foundation => Some(foundation::copy_palette(cx).into_any_element()),
+                Page::Controls => Some(self.customize_button(cx).into_any_element()),
+                Page::Feedback => Some(self.feedback_picker(layout, cx).into_any_element()),
+                Page::Layout => Some(self.layout_picker(layout, cx).into_any_element()),
+                _ => None,
+            };
+            content = if let Some(action) = action {
                 content.child(
                     ui::row(cx)
                         .justify_between()
                         .flex_wrap()
                         .when(layout.short_header, |s| s.flex_col().items_start())
                         .child(header)
-                        .child(foundation::copy_palette(cx)),
+                        .child(action),
                 )
             } else {
                 content.child(header)
@@ -168,7 +178,7 @@ impl Gallery {
         }
         match self.page {
             Page::Playground => content.child(self.playground.clone()),
-            Page::Controls => content.child(self.controls(cx)),
+            Page::Controls => content.child(self.controls(layout.content, cx)),
             Page::Fields => content.child(self.fields(cx)),
             Page::Feedback => content.child(self.feedback(cx)),
             Page::Foundation => content.child(foundation::page(layout.content, cx)),
