@@ -6160,6 +6160,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tn-gallery"
+version = "0.1.0"
+dependencies = [
+ "tnengine",
+]
+
+[[package]]
 name = "tn-shell"
 version = "0.1.0"
 dependencies = [

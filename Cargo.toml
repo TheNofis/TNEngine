@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/*"]
+members = ["crates/*", "gallery"]
 resolver = "3"
 
 [workspace.package]
@@ -9,6 +9,7 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+tnengine = { path = "crates/tnengine" }
 tn-core = { path = "crates/tn-core" }
 tn-ui = { path = "crates/tn-ui" }
 tn-shell = { path = "crates/tn-shell" }

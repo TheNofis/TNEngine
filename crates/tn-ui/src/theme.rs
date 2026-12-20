@@ -160,7 +160,14 @@ pub fn apply_theme(mut theme: Theme, window: &mut Window, cx: &mut App) {
     let c = t.colors;
     cx.set_global(t);
     ComponentTheme::change(mode, Some(window), cx);
+    let fonts = cx.text_system().all_font_names();
+    let ui_font = ["Inter", "Noto Sans"]
+        .into_iter()
+        .find(|font| fonts.iter().any(|name| name == font));
     ComponentTheme::update(cx, |base| {
+        if let Some(name) = ui_font {
+            base.font_family = name.into();
+        }
         base.radius = t.radius;
         base.radius_lg = t.panel_radius;
         base.font_size = t.body;
@@ -214,7 +221,7 @@ pub fn apply_theme(mut theme: Theme, window: &mut Window, cx: &mut App) {
         v.progress_bar = c.accent;
         v.link = c.accent;
         v.tab_active_foreground = c.accent;
-        v.switch = c.control;
+        v.switch = c.surface.blend(c.text.opacity(0.52));
         v.switch_thumb = c.on_accent;
         v.slider_bar = c.accent;
         v.skeleton = c.control;
