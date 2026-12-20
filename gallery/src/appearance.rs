@@ -54,14 +54,7 @@ pub(super) fn picker(wide: bool, cx: &App) -> Popover {
         .content(|_, w, cx| {
             let t = tokens(cx);
             let width = (t.control * 6. + t.gap * 5.).max(px(266.));
-            let options = div()
-                .id("quick-palettes")
-                .role(tnengine::gpui::Role::Group)
-                .aria_label(tr(cx, "tn-palette"))
-                .grid()
-                .grid_cols(2)
-                .gap(t.gap)
-                .children(PALETTES.map(|palette| palette_option(palette, false, cx)));
+            let options = palette_grid(false, 2, w, cx).gap(t.gap);
             ui::column(cx)
                 .w(width)
                 .gap(px(6.))
@@ -75,7 +68,7 @@ pub(super) fn picker(wide: bool, cx: &App) -> Popover {
         })
 }
 
-pub(super) fn theme(width: Pixels, cx: &App) -> Div {
+pub(super) fn theme(width: Pixels, w: &mut Window, cx: &mut App) -> Div {
     let t = tokens(cx);
     let color = t.colors.accent.to_hex();
     let copy = Button::new("accent-hex")
@@ -106,12 +99,9 @@ pub(super) fn theme(width: Pixels, cx: &App) -> Div {
     } else {
         2
     };
-    let palettes = div()
-        .grid()
-        .grid_cols(count)
+    let palettes = palette_grid(true, count, w, cx)
         .gap(t.gap + px(4.))
-        .w_full()
-        .children(PALETTES.map(|palette| palette_option(palette, true, cx)));
+        .w_full();
     let accents = settings::accent_picker(cx).min_w_0().py_0();
     let accent_row = if width < t.control * 6. + t.gap * 5. + t.body * 10. {
         ui::column(cx).child(accents).child(copy.w_full())
@@ -127,6 +117,39 @@ pub(super) fn theme(width: Pixels, cx: &App) -> Div {
         .child(ui::heading(tr(cx, "gallery-theme"), cx))
         .child(palettes)
         .child(accent_row.pt(t.gap))
+}
+
+fn palette_grid(preview: bool, columns: u16, w: &mut Window, cx: &mut App) -> ui::Toolbar {
+    let focus = w
+        .use_keyed_state(("palette-focus", preview as usize), cx, |_, cx| {
+            PALETTES.map(|_| cx.focus_handle())
+        })
+        .read(cx)
+        .clone();
+    let tiles = PALETTES
+        .iter()
+        .zip(&focus)
+        .map(|(&palette, handle)| palette_option(palette, preview, cx).track_focus(handle));
+    ui::Toolbar::new(if preview {
+        "palettes"
+    } else {
+        "quick-palettes"
+    })
+    .aria_label(tr(cx, "tn-palette"))
+    .grid()
+    .grid_cols(columns)
+    .children(tiles)
+    .when(columns == 2, |grid| {
+        // У сетки 2 × 2 обе вертикальные стрелки ведут в соседнюю строку.
+        grid.on_key_down(move |event, w, cx| {
+            if matches!(event.keystroke.key.as_str(), "up" | "down")
+                && let Some(index) = focus.iter().position(|handle| handle.is_focused(w))
+            {
+                focus[(index + 2) % focus.len()].focus(w, cx);
+                cx.stop_propagation();
+            }
+        })
+    })
 }
 
 fn miniature(colors: ui::Colors) -> Div {

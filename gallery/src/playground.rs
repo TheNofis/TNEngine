@@ -246,7 +246,7 @@ impl Render for Playground {
             .gap(t.padding + px(4.))
             .child(self.header(layout, cx))
             .child(stage)
-            .child(appearance::theme(width, cx))
+            .child(appearance::theme(width, w, cx))
     }
 }
 
