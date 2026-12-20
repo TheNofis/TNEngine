@@ -1,8 +1,10 @@
 //! Интерактивная галерея TNEngine.
 mod navigation;
+mod playground;
 mod samples;
 
 use navigation::{FindSection, Page};
+use playground::Playground;
 use tnengine::{
     components::scroll::ScrollableElement,
     gpui::{self, FocusHandle, KeyBinding, Pixels},
@@ -66,6 +68,7 @@ impl Layout {
 struct Gallery {
     focus: FocusHandle,
     page: Page,
+    playground: Entity<Playground>,
     search: Entity<InputState>,
     name: Entity<InputState>,
     feedback: ui::State,
@@ -102,7 +105,8 @@ impl Gallery {
         .detach();
         Self {
             focus,
-            page: Page::Controls,
+            page: Page::Playground,
+            playground: cx.new(|cx| Playground::new(w, cx)),
             search,
             name,
             feedback: ui::State::Empty,
@@ -113,20 +117,23 @@ impl Gallery {
 
     fn body(&self, layout: Layout, cx: &mut Context<Self>) -> gpui::Div {
         let t = tokens(cx);
-        let (_, key, desc) = self.page.info();
-        let content = ui::column(cx)
+        let mut content = ui::column(cx)
             .w_full()
             .min_w_0()
             .max_w(Layout::MAX_WIDTH)
             .gap(t.padding + t.gap)
-            .flex_shrink_0()
-            .child(
+            .flex_shrink_0();
+        if self.page != Page::Playground {
+            let (_, key, desc) = self.page.info();
+            content = content.child(
                 ui::column(cx)
                     .gap_1()
                     .child(ui::title(tr(cx, key), cx))
                     .child(div().text_color(t.colors.muted).child(tr(cx, desc))),
             );
+        }
         match self.page {
+            Page::Playground => content.child(self.playground.clone()),
             Page::Controls => content.child(self.controls(cx)),
             Page::Fields => content.child(self.fields(cx)),
             Page::Feedback => content.child(self.feedback(cx)),

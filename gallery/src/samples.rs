@@ -314,7 +314,7 @@ impl Gallery {
     }
 }
 
-fn hex(color: Hsla) -> String {
+pub(super) fn hex(color: Hsla) -> String {
     let c = color.to_rgb();
     let [r, g, b] = [c.r, c.g, c.b].map(|v| (v * 255.).round() as u8);
     format!("#{r:02X}{g:02X}{b:02X}")

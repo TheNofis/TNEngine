@@ -1,4 +1,5 @@
 use super::{Gallery, Layout};
+use crate::playground::Example;
 use std::cell::Cell;
 use tnengine::{
     components::{
@@ -16,6 +17,7 @@ gpui::actions!(gallery, [FindSection]);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Page {
+    Playground,
     Controls,
     Fields,
     Feedback,
@@ -25,7 +27,8 @@ pub(super) enum Page {
 }
 
 impl Page {
-    pub(super) const ALL: [Self; 6] = [
+    pub(super) const ALL: [Self; 7] = [
+        Self::Playground,
         Self::Controls,
         Self::Fields,
         Self::Feedback,
@@ -37,6 +40,11 @@ impl Page {
     pub(super) fn info(self) -> (IconName, &'static str, &'static str) {
         use IconName as I;
         match self {
+            Self::Playground => (
+                I::SlidersHorizontal,
+                "gallery-playground",
+                "gallery-playground-desc",
+            ),
             Self::Controls => (
                 I::MousePointerClick,
                 "gallery-controls",
@@ -76,13 +84,17 @@ impl Gallery {
                     .icon(icon)
                     .checked(page == current)
             });
+            let examples = Example::ALL.map(|example| {
+                let (icon, key) = example.info();
+                CommandItem::new().label(tr(cx, key)).icon(icon)
+            });
             let view = view.clone();
             let command = Command::new(&state)
                 .bordered(false)
                 .placeholder(tr(cx, "gallery-search"))
                 .aria_label(tr(cx, "gallery-search"))
                 .max_h((viewport.height - px(180.)).clamp(px(120.), px(370.)))
-                .items(pages)
+                .items(pages.into_iter().chain(examples))
                 .empty(|_, _, cx| {
                     ui::state_view(ui::State::Empty, tr(cx, "gallery-search-help"), cx)
                 })
@@ -91,6 +103,10 @@ impl Gallery {
                     let _ = view.update(cx, |this, cx| {
                         if let Some(page) = Page::ALL.get(index.row) {
                             this.page = *page;
+                        } else if let Some(example) = Example::ALL.get(index.row - Page::ALL.len())
+                        {
+                            this.page = Page::Playground;
+                            this.playground.update(cx, |pg, cx| pg.select(*example, cx));
                         }
                         this.focus.focus(w, cx);
                         cx.notify();
@@ -107,7 +123,7 @@ impl Gallery {
     pub(super) fn nav(&self, layout: Layout, height: Pixels, cx: &mut Context<Self>) -> Div {
         let t = tokens(cx);
         let compact = layout.compact;
-        let short = height < (t.control + t.gap) * 6. + px(208.);
+        let short = height < (t.control + t.gap) * 7. + px(208.);
         let brand = ui::row(cx)
             .h(t.control + px(18.))
             .flex_shrink_0()
