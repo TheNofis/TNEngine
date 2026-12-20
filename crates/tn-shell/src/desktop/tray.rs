@@ -160,7 +160,7 @@ mod native {
     use super::*;
     use std::{
         collections::HashMap,
-        sync::{Mutex, Once},
+        sync::{Arc, Mutex, Once},
     };
     use tray_icon::{
         Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent, TrayIconId,
@@ -201,7 +201,7 @@ mod native {
                         .try_send(Message::Event(DesktopEvent::Activate));
                 }
             }));
-            MenuEvent::set_event_handler(Some(|event: MenuEvent| {
+            MenuEvent::set_event_handler(Some(Arc::new(|event: MenuEvent| {
                 if let Some(route) = ROUTE.lock().unwrap().as_ref()
                     && let Some(id) = route.items.get(&event.id)
                 {
@@ -209,7 +209,7 @@ mod native {
                         .sender
                         .try_send(Message::Event(DesktopEvent::Menu(id.clone())));
                 }
-            }));
+            })));
         });
         if ROUTE.lock().unwrap().is_some() {
             return Status::Conflict;
