@@ -1,6 +1,19 @@
 use gpui::{App, Global};
 use tn_core::{AppInfo, AppPaths, Preferences, SettingsStore};
 
+/// Состояние фоновой записи последних изменений настроек.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SaveState {
+    /// Несохранённых изменений нет, включая первый запуск без файла.
+    Saved,
+    /// Последний снимок ещё не записан.
+    Pending,
+    /// Запись не удалась. Можно повторить без изменения настроек.
+    Failed,
+    /// Сохранение отключено до перезапуска, например из-за несовместимого формата.
+    ReadOnly,
+}
+
 /// Глобальное состояние программы. Изменения настроек проходят через оболочку.
 pub struct Session {
     /// Метаданные программы.
@@ -9,7 +22,8 @@ pub struct Session {
     pub paths: AppPaths,
     pub(crate) defaults: Preferences,
     pub(crate) preferences: Preferences,
-    pub(crate) store: Option<SettingsStore>,
+    pub(crate) save_state: SaveState,
+    pub(crate) writer: Option<crate::persistence::Writer>,
     pub(crate) notice: Option<&'static str>,
 }
 
@@ -19,10 +33,10 @@ impl Session {
     pub(crate) fn load(info: AppInfo, paths: AppPaths, mut defaults: Preferences) -> Self {
         defaults.normalize();
         let store = SettingsStore::new(&paths.config);
-        let (preferences, store, notice) = match store.load(&defaults) {
+        let (preferences, save_state, notice) = match store.load(&defaults) {
             Ok(loaded) => (
                 loaded.preferences,
-                Some(store),
+                SaveState::Saved,
                 loaded.recovered.map(|path| {
                     log::warn!("Settings backup: {}", path.display());
                     "tn-recovered"
@@ -30,7 +44,7 @@ impl Session {
             ),
             Err(err) => {
                 log::warn!("Cannot load {}: {err}", store.path().display());
-                (defaults.clone(), None, Some("tn-read-only"))
+                (defaults.clone(), SaveState::ReadOnly, Some("tn-read-only"))
             }
         };
         Self {
@@ -38,7 +52,8 @@ impl Session {
             paths,
             defaults,
             preferences,
-            store,
+            save_state,
+            writer: None,
             notice,
         }
     }
@@ -50,7 +65,12 @@ impl Session {
 
     /// Возможно ли сохранение текущего формата.
     pub fn can_save(&self) -> bool {
-        self.store.is_some()
+        self.save_state != SaveState::ReadOnly
+    }
+
+    /// Нужна ли повторная запись последних изменений.
+    pub fn save_state(&self) -> SaveState {
+        self.save_state
     }
 }
 

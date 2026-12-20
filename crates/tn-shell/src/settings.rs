@@ -1,5 +1,5 @@
 //! Разделы настроек можно размещать вместе или по отдельности.
-use crate::{Session, preferences};
+use crate::{SaveState, Session, persistence, preferences};
 use gpui::{App, Div, SharedString, Window, div, prelude::*, px};
 use gpui_component::{ActiveTheme, Disableable, Icon, Selectable, Sizable, button::ButtonVariants};
 use gpui_kit_assets::IconName;
@@ -10,8 +10,9 @@ use tn_ui::{
     tokens, tr,
 };
 
-/// Меняет настройки, обновляет окна и сохраняет изменения для следующего запуска.
+/// Сразу применяет настройки и передаёт последний снимок в очередь записи.
 /// При ошибке изменения остаются в памяти, а пользователь видит уведомление.
+/// Повтор того же изменения после ошибки заново запускает запись.
 pub fn update_preferences(
     window: &mut Window,
     cx: &mut App,
@@ -21,25 +22,12 @@ pub fn update_preferences(
     let mut next = previous.clone();
     change(&mut next);
     next.normalize();
-    if next == previous {
+    if next == previous && cx.global::<Session>().save_state() != SaveState::Failed {
         return;
     }
     let language_changed = next.language != previous.language;
     let theme_changed = next.theme != previous.theme;
-    let session = cx.global_mut::<Session>();
-    session.preferences = next;
-    let notice = if let Some(store) = &session.store {
-        match store.save(&session.preferences) {
-            Ok(()) => None,
-            Err(error) => {
-                log::warn!("Failed to save settings: {error}");
-                Some("tn-save-failed")
-            }
-        }
-    } else {
-        Some("tn-read-only")
-    };
-    session.notice = notice;
+    cx.global_mut::<Session>().preferences = next;
     if language_changed {
         let language = preferences(cx).language.clone();
         let catalog = &mut cx.global_mut::<Translations>().0;
@@ -51,8 +39,13 @@ pub fn update_preferences(
     } else {
         cx.refresh_windows();
     }
-    if let Some(key) = notice {
-        ui::notify(tr(cx, key), window, cx)
+    persistence::save(window, cx);
+}
+
+/// Повторяет неудавшуюся запись без изменения текущих значений.
+pub fn retry_save(window: &mut Window, cx: &mut App) {
+    if cx.global::<Session>().save_state() == SaveState::Failed {
+        update_preferences(window, cx, |_| {});
     }
 }
 
@@ -303,6 +296,12 @@ pub fn page(cx: &App, extra: impl IntoElement) -> Div {
         .w_full()
         .when_some(session.notice, |s, key| {
             s.child(div().text_color(t.colors.warning).child(tr(cx, key)))
+        })
+        .when(session.save_state() == SaveState::Failed, |s| {
+            s.child(
+                ui::button("tn-retry-save", tr(cx, "tn-retry"), cx)
+                    .on_click(|_, w, cx| retry_save(w, cx)),
+            )
         })
         .child(appearance(cx))
         .child(ui::divider(cx))

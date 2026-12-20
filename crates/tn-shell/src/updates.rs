@@ -112,7 +112,7 @@ pub(crate) fn init(config: Updates, cx: &mut App) {
 }
 
 fn mode(cx: &App) -> UpdateMode {
-    if preferences(cx).switches.get(AUTO) == Some(&false) {
+    if !cx.global::<Session>().can_save() || preferences(cx).switches.get(AUTO) == Some(&false) {
         UpdateMode::Manual
     } else {
         cx.global::<Controller>().config.mode
@@ -294,28 +294,31 @@ pub fn section(cx: &App) -> Option<Div> {
             .gap(t.gap)
             .child(ui::divider(cx))
             .child(ui::heading(tr(cx, "tn-update-title"), cx))
-            .when(automatic != UpdateMode::Manual, |s| {
-                let text = tr(
-                    cx,
-                    if automatic == UpdateMode::Automatic {
-                        "tn-update-auto"
-                    } else {
-                        "tn-update-auto-check"
-                    },
-                );
-                s.child(ui::toggle_row(
-                    "tn-auto-updates",
-                    text,
-                    enabled,
-                    |value, w, cx| {
-                        update_preferences(w, cx, |p| {
-                            p.switches.insert(AUTO.to_owned(), *value);
-                        });
-                        if *value { check(cx) } else { cancel_check(cx) }
-                    },
-                    cx,
-                ))
-            })
+            .when(
+                automatic != UpdateMode::Manual && cx.global::<Session>().can_save(),
+                |s| {
+                    let text = tr(
+                        cx,
+                        if automatic == UpdateMode::Automatic {
+                            "tn-update-auto"
+                        } else {
+                            "tn-update-auto-check"
+                        },
+                    );
+                    s.child(ui::toggle_row(
+                        "tn-auto-updates",
+                        text,
+                        enabled,
+                        |value, w, cx| {
+                            update_preferences(w, cx, |p| {
+                                p.switches.insert(AUTO.to_owned(), *value);
+                            });
+                            if *value { check(cx) } else { cancel_check(cx) }
+                        },
+                        cx,
+                    ))
+                },
+            )
             .child(
                 ui::row(cx)
                     .justify_between()
@@ -387,6 +390,9 @@ mod tests {
                 assert_eq!(status(cx), Status::Idle);
                 cx.global_mut::<Session>().preferences.switches.remove(AUTO);
                 assert_eq!(mode(cx), UpdateMode::Automatic);
+                cx.global_mut::<Session>().save_state = crate::SaveState::ReadOnly;
+                assert_eq!(mode(cx), UpdateMode::Manual);
+                cx.global_mut::<Session>().save_state = crate::SaveState::Saved;
 
                 let job = cx.global::<Controller>().job.clone();
                 job.update(cx, |job, cx| {
