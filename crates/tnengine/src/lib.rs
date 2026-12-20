@@ -4,6 +4,8 @@ pub use tn_shell as shell;
 #[cfg(feature = "desktop")]
 pub use tn_shell::desktop;
 pub use tn_shell::jobs;
+#[cfg(feature = "updates")]
+pub use tn_shell::updates;
 pub use tn_ui as ui;
 pub use tn_ui::{assets, components, gpui};
 
@@ -27,4 +29,6 @@ pub mod prelude {
         Application, Session, layout, preferences, reset_preferences, settings, update_preferences,
     };
     pub use crate::ui::{self, FormInputs, FormSubmit, tokens, tr, tr_args};
+    #[cfg(feature = "updates")]
+    pub use crate::updates::{self, UpdateMode, Updates};
 }

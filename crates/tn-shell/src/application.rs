@@ -46,6 +46,8 @@ pub struct Application {
     close: Option<CloseGuard>,
     setup: Option<WindowSetup>,
     quit: QuitMode,
+    #[cfg(feature = "updates")]
+    updates: Option<crate::updates::Updates>,
 }
 
 impl Application {
@@ -61,6 +63,8 @@ impl Application {
             close: None,
             setup: None,
             quit: QuitMode::LastWindowClosed,
+            #[cfg(feature = "updates")]
+            updates: None,
         }
     }
     /// Постоянный идентификатор для каталогов и оконной системы.
@@ -73,6 +77,14 @@ impl Application {
         self.info.version = version.into();
         self
     }
+    /// Включает обновления программы из её собственного репозитория GitHub.
+    /// Требуется версия приложения из `env!("CARGO_PKG_VERSION")`.
+    #[cfg(feature = "updates")]
+    pub fn updates(mut self, config: crate::updates::Updates) -> Self {
+        self.updates = Some(config);
+        self
+    }
+
     /// Тема первого запуска и сброса.
     pub fn theme(mut self, theme: Theme) -> Self {
         self.defaults.theme = theme;
@@ -127,6 +139,10 @@ impl Application {
         self,
         build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static,
     ) -> gpui::Result<()> {
+        #[cfg(feature = "updates")]
+        if let Some(updates) = &self.updates {
+            updates.validate(&self.info)?;
+        }
         tn_core::init_logging();
         let paths = AppPaths::for_app(&self.info)?;
         let mut catalog = Catalog::new(&self.resources)?;
@@ -157,6 +173,10 @@ impl Application {
                 };
                 let notice = session.notice;
                 cx.set_global(session);
+                #[cfg(feature = "updates")]
+                if let Some(updates) = self.updates {
+                    crate::updates::init(updates, cx);
+                }
                 if let Some(setup) = self.setup {
                     setup(&mut options, cx)
                 }
@@ -180,8 +200,12 @@ impl Application {
                     }
                     root
                 });
-                cx.spawn(async move |cx| {
-                    if let Err(err) = open.await {
+                cx.spawn(async move |cx| match open.await {
+                    Ok(_) => {
+                        #[cfg(feature = "updates")]
+                        cx.update(crate::updates::start);
+                    }
+                    Err(err) => {
                         *error.borrow_mut() = Some(err);
                         cx.update(|cx| cx.quit());
                     }

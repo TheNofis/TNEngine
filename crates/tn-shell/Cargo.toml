@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 gpui_platform.workspace = true
 tn-core.workspace = true
+tn-update = { workspace = true, optional = true }
 tn-ui.workspace = true
 gpui.workspace = true
 gpui-component.workspace = true
@@ -23,6 +24,7 @@ futures-util = "0.3"
 tempfile = "3"
 
 [features]
+updates = ["dep:tn-update"]
 desktop = ["dep:global-hotkey", "dep:ksni", "dep:ashpd", "dep:tray-icon", "dep:dirs", "dep:tempfile", "dep:winreg"]
 
 [target.'cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))'.dependencies]

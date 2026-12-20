@@ -5,6 +5,8 @@ pub mod desktop;
 pub mod jobs;
 pub mod layout;
 mod runtime;
+#[cfg(feature = "updates")]
+pub mod updates;
 
 pub use application::Application;
 pub use gpui_platform as platform;

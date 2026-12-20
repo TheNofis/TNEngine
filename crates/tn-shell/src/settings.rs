@@ -299,7 +299,7 @@ pub fn page(cx: &App, extra: impl IntoElement) -> Div {
     let reset = ui::button("tn-reset", tr(cx, "tn-reset"), cx)
         .icon(IconName::RotateCcw)
         .on_click(|_, w, cx| ui::confirm(tr(cx, "tn-reset-question"), w, cx, reset_preferences));
-    ui::column(cx)
+    let body = ui::column(cx)
         .w_full()
         .when_some(session.notice, |s, key| {
             s.child(div().text_color(t.colors.warning).child(tr(cx, key)))
@@ -307,15 +307,16 @@ pub fn page(cx: &App, extra: impl IntoElement) -> Div {
         .child(appearance(cx))
         .child(ui::divider(cx))
         .child(language_picker(cx))
-        .child(extra)
-        .child(ui::divider(cx))
-        .child(
-            ui::row(cx)
-                .flex_wrap()
-                .justify_between()
-                .child(about)
-                .child(reset),
-        )
+        .child(extra);
+    #[cfg(feature = "updates")]
+    let body = body.children(crate::updates::section(cx));
+    body.child(ui::divider(cx)).child(
+        ui::row(cx)
+            .flex_wrap()
+            .justify_between()
+            .child(about)
+            .child(reset),
+    )
 }
 
 /// Страница без дополнительных групп.

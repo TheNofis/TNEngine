@@ -14,4 +14,5 @@ tn-ui.workspace = true
 tn-shell.workspace = true
 
 [features]
+updates = ["tn-shell/updates"]
 desktop = ["tn-shell/desktop"]
