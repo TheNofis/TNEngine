@@ -29,6 +29,7 @@ gallery-theme = Оформление
 gallery-search = Найти раздел
 gallery-find = Найти раздел или пример
 gallery-sections = Разделы
+gallery-results = Найдено разделов — { $count } из { $total }
 gallery-switch-pane = Сменить панель
 gallery-samples = Примеры в конструкторе
 gallery-quick-theme = Палитра и цвет акцента

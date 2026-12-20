@@ -8,6 +8,7 @@ use gpui_component::{
     button::{Button, ButtonVariants},
     dialog::{DialogEntrance, DialogFooter},
     input::{Input, InputState},
+    live_region::LiveRegion,
     notification::Notification,
     spinner::Spinner,
     switch::Switch,
@@ -79,6 +80,19 @@ pub fn caption(text: impl Into<SharedString>, cx: &App) -> Div {
         .text_size(t.caption)
         .text_color(t.colors.muted)
         .child(text.into())
+}
+
+/// Сообщает экранному диктору об изменении уже видимого текста без переноса
+/// фокуса. Добавьте результат в дерево через `.child(...)` со стабильным
+/// идентификатором. Пустая строка не вызывает объявления.
+///
+/// Для текста, который сам занимает место на экране, используйте
+/// [`LiveRegion::new`]. Не озвучивайте частые промежуточные значения таймера.
+pub fn announcement(id: impl Into<ElementId>, message: impl Into<SharedString>) -> LiveRegion {
+    LiveRegion::new(id, message)
+        .absolute()
+        .size_0()
+        .overflow_hidden()
 }
 
 /// Кнопка с текстом. Вариант и обработчик задаёт вызывающий код.
@@ -246,6 +260,8 @@ pub enum State {
 }
 
 /// Состояние области с пояснением. Действие повтора можно добавить через `.child(...)`.
+/// В цикле назначьте каждой области собственный `.id(...)`.
+#[track_caller]
 pub fn state_view(state: State, detail: impl Into<SharedString>, cx: &App) -> Div {
     let t = tokens(cx);
     let (key, icon, color) = match state {
@@ -258,12 +274,18 @@ pub fn state_view(state: State, detail: impl Into<SharedString>, cx: &App) -> Di
     } else {
         Icon::new(icon).large().text_color(color).into_any_element()
     };
+    let title = tr(cx, key);
+    let detail = detail.into();
     column(cx)
         .p(t.padding)
         .items_center()
         .justify_center()
         .child(mark)
-        .child(div().font_weight(FontWeight::MEDIUM).child(tr(cx, key)))
+        .child(announcement(
+            std::panic::Location::caller(),
+            format!("{title}\n{detail}"),
+        ))
+        .child(div().font_weight(FontWeight::MEDIUM).child(title))
         .child(caption(detail, cx).text_center())
 }
 
@@ -273,7 +295,11 @@ struct Message;
 /// заменяет предыдущее сообщение. Для независимых уведомлений со своими
 /// действиями используйте `WindowExt::push_notification`.
 pub fn notify(message: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
-    window.push_notification(Notification::info(message).id::<Message>(), cx);
+    let message = message.into();
+    let note = Notification::info(message.clone())
+        .id::<Message>()
+        .content(move |_, _, _| announcement("tn-message", message.clone()).into_any_element());
+    window.push_notification(note, cx);
 }
 
 /// Убирает сообщение [`notify`] перед открытием диалога. Другие уведомления

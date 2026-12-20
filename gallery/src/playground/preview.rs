@@ -4,6 +4,7 @@ use std::sync::Arc;
 use tnengine::{
     components::{
         ActiveTheme, Colorize,
+        live_region::LiveRegion,
         progress::{Progress, ProgressCircle},
     },
     gpui::{
@@ -108,7 +109,11 @@ impl Playground {
         });
         let controls = ui::choice_group(
             "preview-width",
-            tr(cx, "gallery-preview-width"),
+            format!(
+                "{} · {:.0} px",
+                tr(cx, "gallery-preview-width"),
+                frame.as_f32()
+            ),
             buttons,
             cx,
         )
@@ -168,15 +173,24 @@ impl Playground {
         // На тёмном пейзаже в обоих режимах используется светлый оттенок.
         let tint = ui::theme::accent_color(preferences(cx).theme.accent, true);
         let image = img(self.cover.clone())
-            .id("cover")
-            .role(Role::Image)
-            .aria_label(tr(cx, "gallery-landscape"))
             .object_fit(ObjectFit::Cover)
             .w_full()
             .h(px(height))
             .flex_shrink_0()
             .bg(tint)
             .rounded_t(t.panel_radius);
+        // Img не передаёт роль в AccessKit. Даём описанию те же границы,
+        // сохраняя исходную область обрезки рисунка при любом масштабе.
+        let description = div()
+            .id("cover")
+            .role(Role::Image)
+            .aria_label(format!("{title}. {}", tr(cx, "gallery-landscape")))
+            .when(self.show_size, |s| s.aria_description("1200 × 500 px"))
+            .absolute()
+            .top_0()
+            .left_0()
+            .w_full()
+            .h(px(height));
         let details = ui::column(cx)
             .line_height(tnengine::gpui::relative(1.5))
             .gap(px(2.))
@@ -212,6 +226,7 @@ impl Playground {
             .child(details.when(two_rows, |s| s.flex_none().w_full()))
             .child(copy.when(two_rows, |s| s.w_full()));
         ui::card(cx)
+            .relative()
             .gap_0()
             .p_0()
             .w_full()
@@ -219,6 +234,7 @@ impl Playground {
             .overflow_hidden()
             .shadow_md()
             .child(image)
+            .child(description)
             .child(summary)
     }
 
@@ -238,20 +254,23 @@ impl Playground {
             Style::Outline => action.primary().outline(),
             Style::Ghost => action.ghost(),
         };
+        let t = tokens(cx);
+        let clicks = format!(
+            "{} · {}",
+            tr(cx, "gallery-button-clicked"),
+            self.button.clicks
+        );
         ui::column(cx)
             .min_w_0()
             .max_w_full()
             .items_center()
-            .gap(tokens(cx).padding)
+            .gap(t.padding)
             .child(action)
-            .child(ui::caption(
-                format!(
-                    "{} · {}",
-                    tr(cx, "gallery-button-clicked"),
-                    self.button.clicks
-                ),
-                cx,
-            ))
+            .child(
+                LiveRegion::new("button-count", clicks)
+                    .text_size(t.caption)
+                    .text_color(t.colors.muted),
+            )
     }
 
     fn indicator(&self, cx: &App) -> Div {

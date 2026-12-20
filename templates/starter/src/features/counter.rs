@@ -1,8 +1,8 @@
 //! Счётчик хранит значение в окне. Настройка шага общая для двух экранов.
 use crate::domain::Count;
 use tnengine::{
-    components::{ActiveTheme, live_region::LiveRegion},
-    gpui::{Div, FontWeight, SharedString},
+    components::ActiveTheme,
+    gpui::{Div, FontWeight, Role, SharedString},
     prelude::*,
 };
 
@@ -49,12 +49,10 @@ impl Counter {
                     .text_color(t.colors.muted)
                     .child(count_label("app-unit", value, cx)),
             )
-            .child(
-                LiveRegion::new("total", count_label("app-total", value, cx))
-                    .absolute()
-                    .size_0()
-                    .overflow_hidden(),
-            )
+            .child(ui::announcement(
+                "total",
+                count_label("app-total", value, cx),
+            ))
     }
 
     fn actions(&self, cx: &Context<Self>) -> Div {
@@ -111,6 +109,9 @@ impl Render for Counter {
             .child(ui::divider(cx))
             .child(step_picker(cx));
         layout::page(cx)
+            .id("counter")
+            .role(Role::Main)
+            .aria_label(tr(cx, "app-counter"))
             .items_center()
             .justify_center()
             .px(px(12.))

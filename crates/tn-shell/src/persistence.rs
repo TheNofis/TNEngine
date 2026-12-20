@@ -1,9 +1,7 @@
 //! Последовательное сохранение предпочтений. Начатую запись нельзя отменять
 //! при следующем изменении, поскольку старый файл мог бы заменить новый.
 use crate::{SaveState, Session};
-use gpui::{
-    AnyWindowHandle, App, AppContext, Display, Empty, IntoElement, SharedString, Styled, Window,
-};
+use gpui::{AnyWindowHandle, App, AppContext, Display, IntoElement, SharedString, Styled, Window};
 use gpui_component::{WindowExt, notification::Notification};
 use smol::channel::{self, Sender};
 use std::io;
@@ -31,15 +29,15 @@ impl Notice {
     pub(crate) fn show(self, window: &mut Window, cx: &mut App) {
         let message = self.message(cx);
         let notification = match self {
-            Self::Failed => Notification::error(message),
-            Self::Recovered | Self::ReadOnly => Notification::warning(message),
+            Self::Failed => Notification::error(message.clone()),
+            Self::Recovered | Self::ReadOnly => Notification::warning(message.clone()),
         };
         // У окна одно актуальное сообщение о настройках, даже при серии правок.
-        let notification = notification.id::<Self>().content(|note, w, cx| {
+        let notification = notification.id::<Self>().content(move |note, w, cx| {
             // GPUI рисует уведомления поверх диалогов. Пока открыт диалог,
             // освобождаем место и сохраняем предупреждение на странице настроек.
             note.style().display = w.has_active_dialog(cx).then_some(Display::None);
-            Empty.into_any_element()
+            tn_ui::announcement("tn-save-message", message.clone()).into_any_element()
         });
         window.push_notification(notification, cx);
         cx.global_mut::<Session>().notice_window = Some(window.window_handle());

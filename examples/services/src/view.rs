@@ -3,7 +3,7 @@ use super::{Field, Timer};
 use std::time::{Duration, Instant};
 use tnengine::{
     components::{ActiveTheme, form::v_form, progress::ProgressCircle, scroll::ScrollableElement},
-    gpui::{Div, Pixels},
+    gpui::{Div, Pixels, Role},
     prelude::*,
 };
 
@@ -77,7 +77,7 @@ impl Timer {
                         })
                         .color(t.colors.accent)
                         .value(f32::from(percent))
-                        .accessibility_label(format!("{label} {time} · {elapsed}"))
+                        .accessibility_label(format!("{}. {label} {time} · {elapsed}", self.title))
                         .child(dial),
                 )
                 .child(
@@ -132,8 +132,15 @@ impl Render for Timer {
         };
         let compact_title = w.viewport_size().width < t.title * 16.
             && matches!(heading, "timer-cancelled" | "tn-error");
+        let result = match heading {
+            "timer-done" | "timer-cancelled" | "tn-error" => {
+                format!("{}. {}", tr(cx, heading), self.title)
+            }
+            _ => String::new(),
+        };
         let header = ui::row(cx)
             .min_h(t.title * 1.6)
+            .child(ui::announcement("timer-result", result))
             .child(Icon::new(symbol).size(t.title).text_color(tint))
             .child(
                 ui::title(tr(cx, heading), cx)
@@ -174,6 +181,15 @@ impl Render for Timer {
         layout::page(cx).child(
             div()
                 .id(page)
+                .role(Role::Main)
+                .aria_label(tr(
+                    cx,
+                    if self.settings {
+                        "tn-settings"
+                    } else {
+                        "timer-title"
+                    },
+                ))
                 .size_full()
                 .child(content)
                 .overflow_y_scrollbar(),

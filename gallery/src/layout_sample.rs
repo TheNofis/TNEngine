@@ -2,7 +2,7 @@
 use super::{Gallery, Layout};
 use tnengine::{
     components::ActiveTheme,
-    gpui::{Axis, Div, Pixels},
+    gpui::{Axis, Div, Pixels, Role},
     prelude::*,
 };
 
@@ -128,7 +128,11 @@ impl Gallery {
                     .text_center()
                     .font_family(cx.theme().mono_font_family.clone())
                     .w(tokens(cx).body * 4.5)
-                    .child(format!("{:.0} px", value.as_f32())),
+                    .child(format!("{:.0} px", value.as_f32()))
+                    .child(ui::announcement(
+                        "menu-measure",
+                        format!("{label} · {:.0} px", value.as_f32()),
+                    )),
             )
             .child(step(true))
             .child(
@@ -160,6 +164,13 @@ impl Gallery {
             .child(ui::divider(cx).w_auto().flex_1())
             .child(
                 ui::caption(format!("{:.0} px", panes.workspace.as_f32()), cx)
+                    .id("workspace-width")
+                    .role(Role::Label)
+                    .aria_value(format!(
+                        "{} · {:.0} px",
+                        tr(cx, "gallery-detail"),
+                        panes.workspace.as_f32()
+                    ))
                     .font_family(cx.theme().mono_font_family.clone()),
             )
             .child(ui::divider(cx).w_auto().flex_1());

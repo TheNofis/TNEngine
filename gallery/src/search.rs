@@ -173,6 +173,7 @@ fn shortcuts(state: &CommandState, w: &mut Window, cx: &mut App) -> Div {
                 .when(!wide, |s| s.flex_col().items_end().gap_0())
                 .child(
                     ui::caption(tr(cx, key), cx)
+                        .child(ui::announcement("matched-label", tr(cx, key)))
                         .min_w_0()
                         .max_w_full()
                         .truncate(),

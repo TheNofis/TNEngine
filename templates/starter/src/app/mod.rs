@@ -90,6 +90,8 @@ impl Render for Workspace {
                     .child(settings::page(cx, extra));
                 div()
                     .id("settings")
+                    .role(gpui::Role::Main)
+                    .aria_label(tr(cx, "tn-settings"))
                     .size_full()
                     .child(body)
                     .overflow_y_scrollbar()

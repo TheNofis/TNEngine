@@ -212,6 +212,7 @@ impl Gallery {
             );
         }
         let count = matches.len();
+        let filtered = count > 0 && !self.fields.search.read(cx).value().trim().is_empty();
         for (page, matched) in matches {
             let (icon, key, _) = page.info();
             let selected = page == self.page;
@@ -268,6 +269,15 @@ impl Gallery {
                     .child(counter(count, Page::ALL.len(), cx)),
             )
             .child(ui::search(&self.fields.search, cx).aria_label(tr(cx, "gallery-search")))
+            .when(filtered, |s| {
+                let mut args = FluentArgs::new();
+                args.set("count", count);
+                args.set("total", Page::ALL.len());
+                s.child(ui::announcement(
+                    "section-count",
+                    tr_args(cx, "gallery-results", &args),
+                ))
+            })
             .child(results)
     }
 }
@@ -279,7 +289,23 @@ fn counter(value: usize, total: usize, cx: &App) -> Div {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tnengine::core::ValidationError;
+    use tnengine::core::{ValidationError, i18n::Catalog};
+
+    #[test]
+    fn search_status_includes_the_match_count_and_total_in_both_languages() {
+        let mut catalog = Catalog::new(&crate::LOCALES).unwrap();
+        let mut args = FluentArgs::new();
+        args.set("count", 1);
+        args.set("total", Page::ALL.len());
+        for (locale, title) in [("ru", "Найдено разделов"), ("en", "Matching sections")]
+        {
+            catalog.select(Some(locale));
+            let status = catalog.format("gallery-results", Some(&args));
+            assert!(status.starts_with(title));
+            assert!(status.contains('1'));
+            assert!(status.contains(&Page::ALL.len().to_string()));
+        }
+    }
 
     #[test]
     fn sample_allows_default_names_and_counts_unicode() {

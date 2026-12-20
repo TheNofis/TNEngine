@@ -13,7 +13,13 @@ impl Render for Minimal {
             .max_w(px(720.))
             .p(tokens(cx).padding)
             .gap_0()
-            .child(ui::title(tr(cx, "tn-appearance"), cx))
+            .child(
+                ui::title(tr(cx, "tn-appearance"), cx)
+                    .id("appearance")
+                    .role(gpui::Role::Heading)
+                    .aria_level(1)
+                    .aria_label(tr(cx, "tn-appearance")),
+            )
             .child(settings::mode_picker(cx).flex_nowrap())
             .child(settings::language_picker(cx).flex_nowrap());
         layout::page(cx).child(body)

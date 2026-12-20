@@ -235,6 +235,9 @@ impl Render for Gallery {
             .child(self.body(layout, cx));
         let area = div()
             .id(("page", self.page as usize))
+            .role(gpui::Role::Main)
+            .aria_label(tr(cx, self.page.info().1))
+            .aria_description(tr(cx, self.page.info().2))
             .size_full()
             .track_focus(&self.content_focus)
             .tab_stop(false)

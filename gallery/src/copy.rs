@@ -57,10 +57,7 @@ impl Copies {
 
     pub(super) fn announcement(&self, cx: &App) -> LiveRegion {
         let text = self.0.read(cx).as_ref().map(|(key, _)| key.message(cx));
-        LiveRegion::new("copy-status", text.unwrap_or_default())
-            .absolute()
-            .size_0()
-            .overflow_hidden()
+        ui::announcement("copy-status", text.unwrap_or_default())
     }
 
     pub(super) fn handler<F: Fn(&App) -> String + 'static>(

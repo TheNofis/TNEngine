@@ -228,7 +228,11 @@ fn appearance_rows(cx: &App, row: &impl Fn(&'static str, Div) -> Div) -> Div {
                 .w(t.body * 4.)
                 .text_center()
                 .font_family(cx.theme().mono_font_family.clone())
-                .child(format!("{} px", current.font_size)),
+                .child(format!("{} px", current.font_size))
+                .child(ui::announcement(
+                    "tn-size-value",
+                    format!("{} · {} px", tr(cx, "tn-text-size"), current.font_size),
+                )),
         )
         .child(
             ui::icon_button("tn-larger", IconName::Plus, tr(cx, "tn-larger"), cx)
