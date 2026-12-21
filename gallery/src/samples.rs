@@ -158,18 +158,19 @@ impl Gallery {
             Loading => "gallery-busy",
             Error => "gallery-failed",
         };
+        // Кнопка остаётся в том же месте. Стабильный id сохраняет фокус
+        // при переходе от отмены или повтора к созданию проекта.
+        let button = |label| ui::button("state-action", tr(cx, label), cx);
         let action = match self.feedback {
-            Empty => ui::button("new-project", tr(cx, "gallery-create-project"), cx)
+            Empty => button("gallery-create-project")
                 .icon(IconName::Plus)
                 .primary()
                 .on_click(cx.listener(|this, _, w, cx| this.edit_project(w, cx))),
-            Loading => ui::button("cancel-load", tr(cx, "tn-cancel"), cx).on_click(cx.listener(
-                |this, _, _, cx| {
-                    this.feedback = Empty;
-                    cx.notify();
-                },
-            )),
-            Error => ui::button("retry", tr(cx, "tn-retry"), cx)
+            Loading => button("tn-cancel").on_click(cx.listener(|this, _, _, cx| {
+                this.feedback = Empty;
+                cx.notify();
+            })),
+            Error => button("tn-retry")
                 .icon(IconName::RotateCcw)
                 .on_click(cx.listener(|this, _, w, cx| {
                     this.feedback = Empty;
