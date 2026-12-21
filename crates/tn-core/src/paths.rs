@@ -95,7 +95,8 @@ impl AppPaths {
         // Пути постоянных данных 0.1 остаются прежними даже при совпадении корней.
         let config = config_root.join(id);
         let data = data_root.join(id);
-        let protected = [physical(&config)?, physical(&data)?];
+        let logs = data.join("logs");
+        let protected = [physical(&config)?, physical(&data)?, physical(&logs)?];
         // Отдельное пространство имён не пересекается со старыми каталогами
         // приложений. Если сам корень кэша внутри данных, ищем соседний путь.
         for root in [cache_root, data_root, config_root] {
@@ -112,7 +113,7 @@ impl AppPaths {
                 return Ok(Self {
                     config,
                     cache: candidate,
-                    logs: data.join("logs"),
+                    logs,
                     data,
                 });
             }
@@ -210,5 +211,19 @@ mod tests {
             AppPaths::from_roots("app", tmp.path().join("config"), data, alias.clone()).unwrap();
         assert!(!paths.cache.starts_with(alias));
         assert!(!paths.cache.starts_with(paths.data));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cache_does_not_cover_linked_logs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let cache = tmp.path().join("cache");
+        let logs = cache.join(".tnengine-cache/app/archives");
+        fs::create_dir_all(&logs).unwrap();
+        fs::create_dir_all(data.join("app")).unwrap();
+        std::os::unix::fs::symlink(&logs, data.join("app/logs")).unwrap();
+        let paths = AppPaths::from_roots("app", tmp.path().join("config"), data, cache).unwrap();
+        assert!(!logs.starts_with(paths.cache));
     }
 }
