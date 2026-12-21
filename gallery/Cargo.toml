@@ -13,3 +13,6 @@ tnengine.workspace = true
 
 # Макрос actions! разворачивает абсолютные пути ::gpui.
 gpui.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

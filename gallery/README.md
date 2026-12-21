@@ -113,3 +113,7 @@ XDG_CONFIG_HOME="$profile" cargo run -p tn-gallery &
 ## Устройство галереи
 
 Конструктор разделён на [состояние](src/playground.rs), [область просмотра](src/playground/preview.rs) и [свойства](src/playground/inspector.rs). Остальные части галереи включают [навигацию](src/navigation.rs), [поиск](src/search.rs), [выбор оформления](src/appearance.rs), [кнопки и состояния](src/samples.rs), [формы](src/fields.rs), [цвета и текст](src/foundation.rs) и [компоновки](src/layout_sample.rs).
+
+## Автоматическая проверка перезапуска
+
+В Linux выполни `cargo test -p tn-gallery lifecycle::keyboard_and_restart`. Проверка использует два отдельных процесса GPUI без дисплея с общим временным профилем. На каждом запуске после «Отмены» и «Повторить» следующий Enter открывает форму. Перед выходом первый процесс меняет переключатель 500 раз, язык, тему и шрифт. Второй проверяет восстановление профиля.
