@@ -6383,6 +6383,7 @@ dependencies = [
 name = "tn-starter"
 version = "0.1.0"
 dependencies = [
+ "gpui",
  "tnengine",
 ]
 
