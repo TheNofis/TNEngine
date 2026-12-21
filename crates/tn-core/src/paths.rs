@@ -1,4 +1,7 @@
-use std::{io, path::PathBuf};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
 
 /// Имя для пользователя, стабильный идентификатор и версия программы.
 #[derive(Clone, Debug)]
@@ -70,18 +73,76 @@ impl AppPaths {
     /// Выбирает каталоги пользователя с учётом правил платформы.
     pub fn for_app(app: &AppInfo) -> io::Result<Self> {
         app.validate()?;
-        let root = |path: Option<PathBuf>| {
-            path.map(|p| p.join(&app.id)).ok_or_else(|| {
+        let required = |path: Option<PathBuf>| {
+            path.ok_or_else(|| {
                 io::Error::new(io::ErrorKind::NotFound, "user directory is unavailable")
             })
         };
-        let data = root(dirs::data_local_dir())?;
-        Ok(Self {
-            config: root(dirs::config_dir())?,
-            cache: root(dirs::cache_dir())?,
-            logs: data.join("logs"),
-            data,
-        })
+        Self::from_roots(
+            &app.id,
+            required(dirs::config_dir())?,
+            required(dirs::data_local_dir())?,
+            required(dirs::cache_dir())?,
+        )
+    }
+
+    fn from_roots(
+        id: &str,
+        config_root: PathBuf,
+        data_root: PathBuf,
+        cache_root: PathBuf,
+    ) -> io::Result<Self> {
+        // Пути постоянных данных 0.1 остаются прежними даже при совпадении корней.
+        let config = config_root.join(id);
+        let data = data_root.join(id);
+        let protected = [physical(&config)?, physical(&data)?];
+        // Отдельное пространство имён не пересекается со старыми каталогами
+        // приложений. Если сам корень кэша внутри данных, ищем соседний путь.
+        for root in [cache_root, data_root, config_root] {
+            let namespace = root.join(".tnengine-cache");
+            let candidate = namespace.join(id);
+            if namespace.is_symlink() || candidate.is_symlink() {
+                continue;
+            }
+            let resolved = physical(&candidate)?;
+            if protected
+                .iter()
+                .all(|p| !resolved.starts_with(p) && !p.starts_with(&resolved))
+            {
+                return Ok(Self {
+                    config,
+                    cache: candidate,
+                    logs: data.join("logs"),
+                    data,
+                });
+            }
+        }
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "cannot isolate the application cache",
+        ))
+    }
+}
+
+// Разрешаем ссылки и для ещё не созданных каталогов без записи на диск.
+fn physical(path: &Path) -> io::Result<PathBuf> {
+    let mut existing = path;
+    let mut missing = Vec::new();
+    loop {
+        match fs::canonicalize(existing) {
+            Ok(mut root) => {
+                root.extend(missing.into_iter().rev());
+                return Ok(root);
+            }
+            Err(err) if err.kind() == io::ErrorKind::NotFound && !existing.is_symlink() => {
+                let (Some(name), Some(parent)) = (existing.file_name(), existing.parent()) else {
+                    return Err(err);
+                };
+                missing.push(name);
+                existing = parent;
+            }
+            Err(err) => return Err(err),
+        }
     }
 }
 
@@ -98,5 +159,56 @@ mod tests {
             info.id = bad.into();
             assert!(info.validate().is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn clearing_cache_preserves_legacy_files_in_shared_and_nested_roots() {
+        let tmp = tempfile::tempdir().unwrap();
+        for (i, (cfg, data, cache)) in [
+            ("", "", ""),
+            ("app/config", "app/data", ""),
+            ("", "app/nested", "app/sub/cache"),
+            (".tnengine-cache/app/config", "other", ""),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let root = tmp.path().join(i.to_string());
+            let config = root.join(cfg);
+            let data = root.join(data);
+            let files = [
+                config.join("app/tn-settings.json"),
+                data.join("app/doc"),
+                data.join("app/logs/log"),
+            ];
+            for file in &files {
+                fs::create_dir_all(file.parent().unwrap()).unwrap();
+                fs::write(file, "legacy").unwrap();
+            }
+            let paths = AppPaths::from_roots("app", config, data, root.join(cache)).unwrap();
+            assert_eq!(paths.config.join("tn-settings.json"), files[0]);
+            assert_eq!(paths.data.join("doc"), files[1]);
+            assert_eq!(paths.logs.join("log"), files[2]);
+            fs::create_dir_all(&paths.cache).unwrap();
+            fs::write(paths.cache.join("temporary"), "cache").unwrap();
+            fs::remove_dir_all(paths.cache).unwrap();
+            for file in files {
+                assert_eq!(fs::read_to_string(file).unwrap(), "legacy");
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cache_does_not_follow_an_alias_into_data() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let alias = tmp.path().join("alias");
+        fs::create_dir_all(data.join("app")).unwrap();
+        std::os::unix::fs::symlink(data.join("app"), &alias).unwrap();
+        let paths =
+            AppPaths::from_roots("app", tmp.path().join("config"), data, alias.clone()).unwrap();
+        assert!(!paths.cache.starts_with(alias));
+        assert!(!paths.cache.starts_with(paths.data));
     }
 }
