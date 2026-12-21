@@ -9,7 +9,7 @@ mod runtime;
 #[cfg(feature = "updates")]
 pub mod updates;
 
-pub use application::Application;
+pub use application::{Application, PreparedSession};
 pub use gpui_platform as platform;
 pub use runtime::{SaveState, Session, preferences};
 pub mod settings;

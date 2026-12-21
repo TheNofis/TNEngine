@@ -35,6 +35,68 @@ impl AssetSource for Assets {
 type CloseGuard = Box<dyn Fn(&mut Window, &mut App) -> bool>;
 type WindowSetup = Box<dyn FnOnce(&mut WindowOptions, &mut App)>;
 
+/// Готовые службы TNEngine для приложения с собственным циклом GPUI.
+/// Создаётся методом [`Application::prepare`] до открытия окна.
+#[must_use]
+pub struct PreparedSession {
+    session: Session,
+    catalog: Catalog,
+    #[cfg(feature = "updates")]
+    updates: Option<crate::updates::Updates>,
+}
+
+impl PreparedSession {
+    /// Подключает одну сессию к существующему приложению. Вызовите один раз
+    /// в конструкторе главного окна после `gpui_component::init(cx)`.
+    /// Владелец окна сохраняет свои ресурсы, Root и обработчики завершения.
+    pub fn attach(self, window: &mut Window, cx: &mut App) -> gpui::Result<()> {
+        if cx.try_global::<Session>().is_some() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                "TNEngine is already initialized",
+            )
+            .into());
+        }
+        if cx.try_global::<gpui_component::Theme>().is_none() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "initialize gpui-component before TNEngine",
+            )
+            .into());
+        }
+        self.install(cx);
+        bind_window(window, cx);
+        #[cfg(feature = "updates")]
+        crate::updates::start(cx);
+        Ok(())
+    }
+
+    fn install(self, cx: &mut App) {
+        gpui_component::set_locale(self.catalog.language());
+        cx.set_global(Translations(self.catalog));
+        cx.set_global(self.session);
+        #[cfg(feature = "updates")]
+        if let Some(updates) = self.updates {
+            crate::updates::init(updates, cx);
+        }
+    }
+}
+
+fn bind_window(window: &mut Window, cx: &mut App) {
+    apply_theme(preferences(cx).theme, window, cx);
+    window
+        .observe_window_appearance(|w, cx| {
+            let theme = preferences(cx).theme;
+            if theme.mode == ThemeMode::System {
+                apply_theme(theme, w, cx);
+            }
+        })
+        .detach();
+    if let Some(notice) = cx.global::<Session>().notice {
+        window.defer(cx, move |w, cx| notice.show(w, cx));
+    }
+}
+
 /// Настройка стандартного окна. Приложение владеет своим корневым представлением.
 pub struct Application {
     info: AppInfo,
@@ -46,6 +108,7 @@ pub struct Application {
     close: Option<CloseGuard>,
     setup: Option<WindowSetup>,
     quit: QuitMode,
+    single_instance: bool,
     #[cfg(feature = "updates")]
     updates: Option<crate::updates::Updates>,
 }
@@ -63,6 +126,7 @@ impl Application {
             close: None,
             setup: None,
             quit: QuitMode::LastWindowClosed,
+            single_instance: false,
             #[cfg(feature = "updates")]
             updates: None,
         }
@@ -134,34 +198,71 @@ impl Application {
         self
     }
 
-    /// Запускает цикл событий и возвращает ошибку при сбое инициализации окна.
-    pub fn run<V: Render + 'static>(
-        self,
-        build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static,
-    ) -> gpui::Result<()> {
+    /// Разрешает только один сеанс с данным идентификатором в профиле.
+    /// При занятой блокировке запуск вернёт ошибку `WouldBlock` до чтения настроек.
+    pub fn single_instance(mut self) -> Self {
+        self.single_instance = true;
+        self
+    }
+
+    /// Готовит настройки, переводы и службы без запуска GPUI. Читает файлы.
+    /// Параметры создания окна, ресурсы и завершение настраивает само приложение.
+    pub fn prepare(mut self) -> gpui::Result<PreparedSession> {
+        let paths = AppPaths::for_app(&self.info)?;
+        self.prepare_at(paths)
+    }
+
+    fn prepare_at(&mut self, paths: AppPaths) -> gpui::Result<PreparedSession> {
         #[cfg(feature = "updates")]
         if let Some(updates) = &self.updates {
             updates.validate(&self.info)?;
         }
-        tn_core::init_logging();
-        let paths = AppPaths::for_app(&self.info)?;
+        let instance = if self.single_instance {
+            std::fs::create_dir_all(&paths.config)?;
+            let file = std::fs::File::options()
+                .create(true)
+                .truncate(false)
+                .read(true)
+                .write(true)
+                .open(paths.config.join("tn-instance.lock"))?;
+            file.try_lock().map_err(std::io::Error::from)?;
+            Some(file)
+        } else {
+            None
+        };
         // Запоминаем путь до фоновой замены программы. При ошибке сам
         // автозапуск повторит запрос, когда пользователь откроет настройки.
         #[cfg(feature = "desktop")]
         let _ = crate::desktop::launch_path();
         let mut catalog = Catalog::new(&self.resources)?;
-        let session = Session::load(self.info, paths, self.defaults);
+        let mut session = Session::load(self.info.clone(), paths, self.defaults.clone());
+        session.instance = instance;
         catalog.select(session.preferences.language.as_deref());
+        Ok(PreparedSession {
+            session,
+            catalog,
+            #[cfg(feature = "updates")]
+            updates: self.updates.take(),
+        })
+    }
+
+    /// Запускает цикл событий и возвращает ошибку при сбое инициализации окна.
+    pub fn run<V: Render + 'static>(
+        mut self,
+        build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static,
+    ) -> gpui::Result<()> {
+        tn_core::init_logging();
+        let paths = AppPaths::for_app(&self.info)?;
+        let prepared = self.prepare_at(paths)?;
         let error = Rc::new(RefCell::new(None));
         let result = error.clone();
         gpui_platform::application()
             .with_assets(self.assets)
             .with_quit_mode(self.quit)
             .run(move |cx| {
-                cx.set_app_identity(&session.info.id, &session.info.name);
+                cx.set_app_identity(&self.info.id, &self.info.name);
                 gpui_component::init(cx);
-                gpui_component::set_locale(catalog.language());
-                cx.set_global(Translations(catalog));
+                prepared.install(cx);
                 let (w, h) = self.size;
                 let (min_w, min_h) = self.minimum;
                 let bounds = Bounds::centered(None, size(px(w.max(min_w)), px(h.max(min_h))), cx);
@@ -169,40 +270,22 @@ impl Application {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     window_min_size: Some(size(px(min_w), px(min_h))),
                     titlebar: Some(TitlebarOptions {
-                        title: Some(session.info.name.clone().into()),
+                        title: Some(self.info.name.into()),
                         ..Default::default()
                     }),
-                    app_id: Some(session.info.id.clone()),
+                    app_id: Some(self.info.id),
                     ..Default::default()
                 };
-                let notice = session.notice;
-                cx.set_global(session);
-                #[cfg(feature = "updates")]
-                if let Some(updates) = self.updates {
-                    crate::updates::init(updates, cx);
-                }
                 if let Some(setup) = self.setup {
                     setup(&mut options, cx)
                 }
                 let open = cx.open_window(options, move |window, cx| {
-                    apply_theme(preferences(cx).theme, window, cx);
-                    window
-                        .observe_window_appearance(|w, cx| {
-                            let theme = preferences(cx).theme;
-                            if theme.mode == ThemeMode::System {
-                                apply_theme(theme, w, cx);
-                            }
-                        })
-                        .detach();
+                    bind_window(window, cx);
                     if let Some(guard) = self.close {
                         window.on_window_should_close(cx, guard)
                     }
                     let view = cx.new(|cx| build(window, cx));
-                    let root = cx.new(|cx| Root::new(view, window, cx));
-                    if let Some(notice) = notice {
-                        window.defer(cx, move |w, cx| notice.show(w, cx));
-                    }
-                    root
+                    cx.new(|cx| Root::new(view, window, cx))
                 });
                 cx.spawn(async move |cx| match open.await {
                     Ok(_) => {
@@ -232,5 +315,91 @@ mod tests {
         let assets = Assets(Some(Box::new(())));
         assert!(assets.load("icons/search.svg").unwrap().is_some());
         assert!(assets.load("unknown.tn").is_err());
+    }
+}
+
+#[cfg(test)]
+mod session_tests {
+    use super::*;
+    fn paths(tmp: &tempfile::TempDir) -> AppPaths {
+        AppPaths {
+            config: tmp.path().join("config"),
+            data: tmp.path().join("data"),
+            logs: tmp.path().join("logs"),
+            cache: tmp.path().join("cache"),
+        }
+    }
+
+    #[test]
+    fn exclusive_instance_lock_lasts_until_session_drop() {
+        let tmp = tempfile::tempdir().unwrap();
+        let prepare = || {
+            Application::new("One")
+                .single_instance()
+                .prepare_at(paths(&tmp))
+        };
+        let first = prepare().unwrap();
+        let error = prepare()
+            .err()
+            .unwrap()
+            .downcast::<std::io::Error>()
+            .unwrap();
+        assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock);
+        drop(first);
+        drop(prepare().unwrap());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn existing_window_loads_one_session_and_flushes_on_exit() {
+        use tn_core::SettingsStore;
+        let tmp = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(paths(&tmp).config);
+        let mut builder = Application::new("Embedded")
+            .defaults(Preferences {
+                language: Some("ru".into()),
+                ..Default::default()
+            })
+            .theme(Theme::new().mode(ThemeMode::Dark));
+        let session = builder.prepare_at(paths(&tmp)).unwrap();
+        let duplicate = builder.prepare_at(paths(&tmp)).unwrap();
+        gpui_platform::headless()
+            .with_quit_mode(QuitMode::Explicit)
+            .with_assets(AllAssets)
+            .run(move |cx| {
+                gpui_component::init(cx);
+                let open = cx.open_window(Default::default(), move |w, cx| {
+                    session.attach(w, cx).unwrap();
+                    assert!(tn_ui::tokens(cx).dark);
+                    assert_eq!(tn_ui::tr(cx, "tn-settings").as_ref(), "Настройки");
+                    crate::update_preferences(w, cx, |p| p.theme.font_size = 19);
+                    assert!(duplicate.attach(w, cx).is_err());
+                    assert_eq!(preferences(cx).theme.font_size, 19);
+                    cx.new(|_| Host)
+                });
+                cx.spawn(async move |cx| {
+                    open.await.unwrap();
+                    cx.update(|cx| cx.quit());
+                })
+                .detach();
+            });
+        assert_eq!(
+            store
+                .load(&Preferences::default())
+                .unwrap()
+                .preferences
+                .theme
+                .font_size,
+            19
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    struct Host;
+    #[cfg(target_os = "linux")]
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
+            gpui::div()
+        }
     }
 }

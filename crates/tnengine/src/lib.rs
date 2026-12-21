@@ -26,8 +26,8 @@ pub mod prelude {
     pub use crate::gpui::{App, Context, Entity, Window, div, prelude::*, px};
     pub use crate::jobs::{Job, JobState, Worker};
     pub use crate::shell::{
-        Application, SaveState, Session, layout, preferences, reset_preferences, settings,
-        update_preferences,
+        Application, PreparedSession, SaveState, Session, layout, preferences, reset_preferences,
+        settings, update_preferences,
     };
     pub use crate::ui::{self, FormInputs, FormSubmit, tokens, tr, tr_args};
     #[cfg(feature = "updates")]
