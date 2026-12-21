@@ -5,7 +5,7 @@ use gpui::{AnyWindowHandle, App, AppContext, Display, IntoElement, SharedString,
 use gpui_component::{WindowExt, notification::Notification};
 use smol::channel::{self, Sender};
 use std::io;
-use tn_core::{Preferences, SettingsStore};
+use tn_core::Preferences;
 use tn_ui::tr;
 
 /// Сообщение о файле настроек для страницы и слоя уведомлений окна.
@@ -131,7 +131,7 @@ pub(crate) fn save(window: &mut Window, cx: &mut App) {
     }
     let handle = window.window_handle();
     if session.writer.is_none() {
-        let store = SettingsStore::new(&session.paths.config);
+        let store = session.store.clone();
         let writer = Writer::new(move |prefs| store.save(prefs), handle, cx);
         cx.global_mut::<Session>().writer = Some(writer);
     }

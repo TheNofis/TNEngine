@@ -4,7 +4,7 @@ use gpui::{AsyncApp, Context, IntoElement, QuitMode, Render, WindowHandle};
 use gpui_component::Root;
 use smol::Timer;
 use std::{cell::Cell, fs, path::Path, rc::Rc, sync::mpsc, time::Duration};
-use tn_core::{AppInfo, AppPaths, Theme, i18n::Catalog};
+use tn_core::{AppInfo, AppPaths, SettingsStore, Theme, i18n::Catalog};
 use tn_ui::Translations;
 
 enum Page {
@@ -203,5 +203,25 @@ fn visible_settings_explain_recovery_without_an_overlay() {
             assert_eq!(session.notice, Some(Notice::Recovered));
             assert_eq!(session.notice_window, None);
         });
+    });
+}
+
+#[test]
+fn first_background_write_preserves_changes_from_another_session() {
+    let tmp = tempfile::tempdir().unwrap();
+    let other = SettingsStore::new(tmp.path());
+    run(tmp.path(), Page::Empty, async move |window, cx| {
+        let mut prefs = other.load(&Preferences::default()).unwrap().preferences;
+        prefs.language = Some("ru".into());
+        other.save(&prefs).unwrap();
+        window
+            .update(cx, |_, w, cx| {
+                update_preferences(w, cx, |p| p.theme.font_size = 18);
+            })
+            .unwrap();
+        wait_for(SaveState::Saved, cx).await;
+        let result = other.load(&Preferences::default()).unwrap().preferences;
+        assert_eq!(result.language.as_deref(), Some("ru"));
+        assert_eq!(result.theme.font_size, 18);
     });
 }
