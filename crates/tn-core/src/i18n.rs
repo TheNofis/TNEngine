@@ -109,11 +109,15 @@ impl Catalog {
     }
 
     /// Подстановка переменных и обработка множественных чисел.
-    /// При отсутствии перевода используется английский, затем сам ключ.
+    /// Резервный порядок — базовый язык, английский, затем сам ключ.
     pub fn format(&self, key: &str, args: Option<&FluentArgs<'_>>) -> String {
         let local = self.bundles.get(self.language());
+        let base = self.language().split_once('-').map(|(lang, _)| lang);
+        let regional = base
+            .filter(|&lang| lang != "en")
+            .and_then(|lang| self.bundles.get(lang));
         let english = (self.language() != "en").then(|| &self.bundles["en"]);
-        for bundle in local.into_iter().chain(english) {
+        for bundle in local.into_iter().chain(regional).chain(english) {
             if let Some(msg) = bundle.get_message(key)
                 && let Some(pattern) = msg.value()
             {
@@ -151,6 +155,15 @@ mod tests {
         c.select(Some("zz"));
         assert_eq!(c.text("tn-settings"), "Settings");
         assert_eq!(c.text("unknown"), "unknown");
+    }
+    #[test]
+    fn regional_catalog_falls_back_per_message() {
+        let mut catalog =
+            Catalog::new(&[("ru-RU", "app-name = Пример"), ("en", "app-extra = Extra")]).unwrap();
+        catalog.select(Some("ru_RU"));
+        assert_eq!(catalog.text("app-name"), "Пример");
+        assert_eq!(catalog.text("tn-settings"), "Настройки");
+        assert_eq!(catalog.text("app-extra"), "Extra");
     }
     #[test]
     fn rejects_bad_syntax_and_duplicates() {

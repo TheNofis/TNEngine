@@ -79,7 +79,7 @@ def vendor_engine(stage, manifest):
         if isinstance(dependency, dict) and dependency.get("path") == f"crates/{package}":
             source = ROOT / dependency["path"]
             files = [source / "Cargo.toml", *source.glob("build.rs"),
-                     *source.glob("src/**/*.rs"), *source.glob("locales/*.ftl")]
+                     *source.glob("src/**/*.rs"), *source.glob("locales/*.ftl"), *source.glob("locales/required.txt")]
             for file in files:
                 dest = target / file.relative_to(ROOT)
                 dest.parent.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,4 @@
+# Ключи, передаваемые в count_label.
+app-unit
+app-total
+app-restore-count
