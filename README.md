@@ -1,69 +1,100 @@
+<div align="center">
+
 # TNEngine
 
-Фреймворк TheNofis для нативных приложений на Rust и GPUI. Крейт `tnengine` объединяет общую тему, настройки и службы. Приложение сохраняет собственную структуру экранов. Для макросов шаблон также подключает `gpui` напрямую.
+**Build native desktop apps with Rust and GPUI.**
 
-| Крейт | За что отвечает |
+[![CI](https://github.com/TheNofis/TNEngine/actions/workflows/ci.yml/badge.svg)](https://github.com/TheNofis/TNEngine/actions/workflows/ci.yml)
+[![Rust 1.100.1](https://img.shields.io/badge/Rust-1.100.1-24262b?logo=rust)](rust-toolchain.toml)
+[![TNEngine 0.2.0](https://img.shields.io/badge/TNEngine-0.2.0-68ddc6)](CHANGELOG.md)
+
+[Run the gallery](#run-the-gallery) · [Create an app](#create-an-app) · [Examples](#examples) · [Documentation](#documentation)
+
+</div>
+
+![TNEngine Playground in dark mode with a mountain lake card, live property editor and four theme previews](docs/images/playground.png)
+
+TNEngine brings themed components, persistent settings, localization and background jobs to GPUI. Start with a generated project or [add TNEngine to an existing GPUI window](examples/minimal/examples/embedded.rs). Your app controls the screen layout and navigation.
+
+## Run the gallery
+
+```sh
+git clone https://github.com/TheNofis/TNEngine.git
+cd TNEngine
+cargo run -p tn-gallery
+```
+
+The repository pins Rust 1.100.1 through rustup and uses the 2024 edition. On Linux, install the [X11 and Wayland development packages listed in CI](.github/workflows/ci.yml), a Vulkan driver and system fonts.
+
+**Try the Playground.** Pick a card, button or progress indicator. Edit its properties, then switch between desktop and phone widths to see how the component fits. Change the accent color and copy the mountain lake illustration as an SVG.
+
+| Shortcut | Action |
 | --- | --- |
-| `tn-core` | Конфигурация, правила проверки форм и переводы без графических зависимостей |
-| `tn-ui` | Визуальные параметры, компоненты и поля форм |
-| `tn-shell` | Окно, настройки, фоновые задачи и системные функции |
-| `tn-update` | Проверка, подпись и установка выпусков приложения |
-| `tnengine` | Публичный интерфейс приложения |
+| `Ctrl+K` or `⌘K` on macOS | Find a section or example |
+| `F6` | Move focus between navigation and content |
+| Arrow keys and `Enter` | Browse and select an item |
 
-## Сборка
+## Create an app
 
-В корне репозитория rustup выберет Rust 1.100.1. Для Linux нужны библиотеки разработки GPUI для X11 и Wayland, рендерер Vulkan и системные шрифты. Проверка ядра работает без графической сессии.
+With Python 3.11 or later, run these commands from the repository root to create a standalone project with its own copy of TNEngine.
+
+```sh
+python3 tools/new_app.py ../notes --id com.example.notes --vendor-engine
+python3 tools/check_architecture.py ../notes
+cargo test --manifest-path ../notes/Cargo.toml --locked
+cargo run --manifest-path ../notes/Cargo.toml
+```
+
+Omit `--vendor-engine` to develop against your local TNEngine checkout. The [starter template](templates/starter) uses the `tnengine` crate for the application API and depends directly on `gpui` for macros.
+
+## Themes and typography
+
+Choose Graphite, Slate, Midnight or Warm, then adjust the accent and switch between light and dark modes. Open **Colors & type** to inspect the active theme. Select a swatch to copy its HEX value or use **Copy palette** to export all 14 named colors as tab-separated text.
+
+![Colors and type in light mode showing Graphite surface colors, text and accent colors, and the Inter type scale](docs/images/colors-and-type.png)
+
+## Examples
+
+| Example | What to explore |
+| --- | --- |
+| [Minimal window](examples/minimal) | Start a GPUI app with TNEngine or attach services to your own window. |
+| [Component gallery](gallery/README.md) | Try responsive layouts, keyboard navigation and live theme changes. |
+| [Timer](examples/services) | Validate a form, start a background job and cancel it while the UI stays responsive. |
+
+Run `cargo run -p tn-services` to try the timer. The default API includes `Job` for blocking work, futures and child processes, `Form` for validation rules and `FormInputs` for GPUI events.
+
+### Optional Cargo features
+
+| Feature | Capabilities | Generator options |
+| --- | --- | --- |
+| [`desktop`](docs/desktop.md) | Notifications, system tray, global shortcuts and launch at login | `--desktop` |
+| [`updates`](docs/updates.md) | Signed updates from GitHub Releases, background installation and update settings | `--github OWNER/REPO --public-key HEX` |
+
+Use the public key from `tn-release` for updates. The app only checks for updates when you configure a source.
+
+## Workspace
+
+| Crate | Responsibility |
+| --- | --- |
+| [`tnengine`](crates/tnengine) | Public API for applications |
+| [`tn-core`](crates/tn-core) | Configuration, validation and translations without graphics dependencies |
+| [`tn-ui`](crates/tn-ui) | Design tokens, components and form fields |
+| [`tn-shell`](crates/tn-shell) | Windows, settings, background jobs and desktop integration |
+| [`tn-update`](crates/tn-update) | Release verification, signing and installation |
+
+The root [Cargo.toml](Cargo.toml) pins GPUI and component versions. Core tests run without a graphical session.
 
 ```sh
 cargo check --workspace --locked
 cargo test -p tn-core
 ```
 
-Исходники используют Rust 2024. Версии GPUI и компонентов зафиксированы в корневом Cargo.toml.
+Run `python3 tools/check_release.py` for the full release checks, including builds of two generated applications outside the workspace.
 
-## Создание приложения и проверка выпуска
+## Documentation
 
-Для скриптов нужен Python 3.11 или новее. Создание проекта с отдельной копией версии движка и первая проверка выполняются из корня TNEngine.
+The detailed guides are in Russian.
 
-```sh
-python3 tools/new_app.py ../notes --id com.example.notes --vendor-engine
-python3 tools/check_architecture.py ../notes
-cargo test --manifest-path ../notes/Cargo.toml --locked
-```
-
-Без `--vendor-engine` новое приложение использует рабочие исходники движка. Для существующего окна GPUI есть [пример подключения](examples/minimal/examples/embedded.rs) и [инструкция по переходу](docs/compatibility.md).
-
-Полную проверку запускает `python3 tools/check_release.py`. Порядок выпуска, замеры памяти и ограничения платформ описаны в [руководстве](docs/release.md).
-
-## Галерея компонентов
-
-```sh
-cargo run -p tn-gallery
-```
-
-Галерея открывается в конструкторе. Выберите карточку, кнопку или индикатор прогресса. Измените свойства, сравните обычную и узкую ширину образца. В верхней панели можно сменить палитру, акцент и яркость. Раздел «Цвета и текст» позволяет скопировать отдельный HEX-код или все 14 цветов темы.
-
-Нажмите `Ctrl+K` (`⌘K` в macOS), чтобы найти раздел или пример. Клавиша `F6` переносит фокус между меню и содержимым. Внутри меню и групп выбора работают стрелки и `Enter`.
-
-[Как проверить конструктор, настройки и узкое окно](gallery/README.md)
-
-## Фоновые задачи, формы и рабочий стол
-
-```sh
-cargo run -p tn-services
-```
-
-В [примере с таймером](examples/services) заполните форму и нажмите Enter. Пока задача выполняется, можно сменить тему и язык, остановить отсчёт или вызвать окно через глобальное сочетание. Трей и уведомления включаются по выбору пользователя.
-
-В обычной зависимости `tnengine` доступны `Job` для блокирующих операций, future и дочерних процессов, `Form` для правил и `FormInputs` для событий GPUI. См. [примеры кода](skills/tnengine/references/recipes.md). Дополнительные функции подключаются отдельно.
-
-| Функция Cargo | Что получает приложение |
-| --- | --- |
-| [`desktop`](docs/desktop.md) | Уведомления, трей, глобальные сочетания и запуск при входе |
-| [`updates`](docs/updates.md) | Проверка подписанных GitHub Releases приложения, фоновая установка и раздел настроек |
-
-Генератор `python3 tools/new_app.py ../notes --id com.example.notes --desktop` создаёт самостоятельное приложение с настройкой автозапуска. Для обновлений добавьте `--github OWNER/REPO --public-key HEX` с открытым ключом из `tn-release`. Без настроенного источника обновлений сетевых проверок нет.
-
-## Документация
-
-Подробности находятся в [архитектурном стандарте](docs/architecture.md), [совместимости](docs/compatibility.md), [дизайн-системе](DESIGN.md), [шаблоне](templates/starter) и [$tnengine](skills/tnengine/SKILL.md).
+- **Build an app** · [Recipes](skills/tnengine/references/recipes.md) · [Design system](DESIGN.md) · [TNEngine skill](skills/tnengine/SKILL.md)
+- **Work on the engine** · [Architecture](docs/architecture.md) · [Compatibility and migration](docs/compatibility.md)
+- **Ship a release** · [Release guide](docs/release.md) · [Changelog](CHANGELOG.md)
