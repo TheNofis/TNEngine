@@ -3,9 +3,12 @@
 
 use gpui::{AppContext, Context, IntoElement, QuitMode, Render, Window};
 use gpui_component::ActiveTheme;
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, rc::Rc, time::Duration};
 use tn_core::{Accent, Theme, ThemeMode};
-use tn_ui::{theme::apply_theme, tokens};
+use tn_ui::{
+    theme::{accent_fill, apply_theme},
+    tokens,
+};
 
 struct Preview;
 
@@ -60,11 +63,36 @@ fn theme_respects_motion_preferences_and_search_contrast() {
                 cx.new(|_| Preview)
             });
             cx.spawn(async move |cx| {
-                window
-                    .await
-                    .unwrap()
-                    .update(cx, |_, w, _| w.remove_window())
+                let window = window.await.unwrap();
+                let [from, first, last] = window
+                    .update(cx, |_, w, cx| {
+                        cx.set_reduce_motion(false);
+                        let from = tokens(cx).colors.fill;
+                        let accents = [Accent::Rose, Accent::Green];
+                        // Второй выбор отменяет ещё не законченный переход.
+                        for accent in accents {
+                            apply_theme(Theme::new().mode(ThemeMode::Light).accent(accent), w, cx);
+                            assert_eq!(tokens(cx).colors.fill, from);
+                            assert_eq!(cx.theme().primary, from);
+                        }
+                        let [first, last] = accents.map(|accent| accent_fill(accent, false));
+                        [from, first, last]
+                    })
                     .unwrap();
+                assert!(from != first && from != last);
+                for _ in 0..100 {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(20))
+                        .await;
+                    if cx.update(|cx| tokens(cx).colors.fill == last) {
+                        break;
+                    }
+                }
+                cx.update(|cx| {
+                    assert_eq!(tokens(cx).colors.fill, last);
+                    assert_eq!(cx.theme().primary, last);
+                });
+                window.update(cx, |_, w, _| w.remove_window()).unwrap();
                 finished.set(true);
                 cx.update(|cx| cx.quit());
             })

@@ -6,8 +6,10 @@ use gpui::{
     Keystroke, ParentElement, PlatformInput, QuitMode, Render, Styled, Window, px,
 };
 use gpui_component::{Root, Selectable, WindowExt, notification::Notification};
+use gpui_kit_assets::IconName;
 use std::{cell::Cell, rc::Rc, time::Duration};
 use tn_core::{Theme, i18n::Catalog};
+use tn_shell::layout;
 use tn_ui::{self as ui, Translations};
 
 struct Page {
@@ -73,6 +75,65 @@ fn check_keys<V: Render + 'static>(
             .detach();
         });
     assert!(finished.get());
+}
+
+struct Docked {
+    items: [FocusHandle; 3],
+    opened: Option<usize>,
+}
+
+impl Render for Docked {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let items: Vec<_> = self
+            .items
+            .iter()
+            .enumerate()
+            .map(|(i, focus)| {
+                let selected = self.opened == Some(i);
+                layout::nav_icon(
+                    ("page", i),
+                    IconName::Plus,
+                    format!("Page {i}"),
+                    selected,
+                    cx,
+                )
+                .track_focus(focus)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.opened = Some(i);
+                    cx.notify();
+                }))
+            })
+            .collect();
+        layout::docked("content", layout::dock("dock", "Pages", items, cx), cx)
+    }
+}
+
+#[test]
+fn dock_opens_pages_from_the_keyboard() {
+    check_keys(
+        |cx| Docked {
+            items: std::array::from_fn(|_| cx.focus_handle()),
+            opened: Some(0),
+        },
+        async |page, window, cx| {
+            window
+                .update(cx, |_, w, cx| {
+                    let focus = page.read(cx).items[0].clone();
+                    focus.focus(w, cx);
+                })
+                .unwrap();
+            draw(window, cx);
+            press("right", window, cx);
+            window
+                .update(cx, |_, w, cx| {
+                    assert!(page.read(cx).items[1].is_focused(w));
+                    assert_eq!(page.read(cx).opened, Some(0));
+                })
+                .unwrap();
+            press("enter", window, cx);
+            page.read_with(cx, |page, _| assert_eq!(page.opened, Some(1)));
+        },
+    );
 }
 
 #[test]
