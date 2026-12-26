@@ -1,195 +1,128 @@
-use super::{Example, HEIGHT, Playground, Style, field_text, stage_header};
+use super::{Example, Playground, Style, cover, field_text};
 use crate::copy::Source;
-use std::sync::Arc;
 use tnengine::{
     components::{
-        ActiveTheme, Colorize,
+        ActiveTheme,
         live_region::LiveRegion,
         progress::{Progress, ProgressCircle},
     },
-    gpui::{
-        Bounds, Div, Hsla, Image, ImageFormat, ObjectFit, Pixels, Role, StyledImage, canvas, fill,
-        img, point, size,
-    },
+    gpui::{Div, MouseMoveEvent, Pixels, Point, Role, Stateful, point},
     prelude::*,
 };
 
-const LAKE: &str = include_str!("../../assets/lake.svg");
 const NARROW: Pixels = px(280.);
-const FULL: Pixels = px(416.);
+const FULL: Pixels = px(470.);
 
-/// Для карточки достаточно одного прозрачного слоя. Небо и вода пропускают
-/// цвет подложки, поэтому при смене акцента GPUI не декодирует SVG заново.
-pub(super) fn cover() -> Arc<Image> {
-    let svg = LAKE.replace("currentColor", "none").replacen(
-        r#"width="1200" height="500""#,
-        r#"width="528" height="220""#,
-        1,
-    );
-    Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes()))
+/// Есть ли разница между широким и узким видом.
+pub(super) fn can_narrow(available: Pixels) -> bool {
+    available > NARROW
 }
 
-fn exported_svg(tint: Hsla) -> String {
-    LAKE.replace("currentColor", &tint.to_hex())
-}
-
-/// Фактическая ширина области образца без внутренних отступов холста.
-fn frame_width(available: Pixels, narrow: bool, t: ui::Tokens) -> Pixels {
-    let limit = if narrow { NARROW } else { FULL };
-    (available - t.padding * 2.).floor().clamp(px(0.), limit)
+/// Ширина образца на сцене.
+fn frame_width(available: Pixels, narrow: bool) -> Pixels {
+    available.floor().min(if narrow { NARROW } else { FULL })
 }
 
 impl Playground {
-    pub(super) fn preview(&self, width: Pixels, side_by_side: bool, cx: &mut Context<Self>) -> Div {
-        let t = tokens(cx);
-        let frame = frame_width(width, self.narrow, t);
-        let can_narrow = frame_width(width, false, t) > NARROW;
-        let toolbar = self.preview_controls(frame, can_narrow, side_by_side, cx);
+    pub(super) fn preview(
+        &self,
+        width: Pixels,
+        stage: Option<Pixels>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let full = frame_width(width, false);
+        let narrow = frame_width(width, true);
+        // Анимируем долю сужения, а не ширину. При изменении окна образец не отстаёт.
+        let motion = &cx.theme().motion;
+        let policy = ui::Transition::new(motion.duration_slow).easing(motion.easing_move.clone());
+        let share = ui::transition(
+            "preview-narrow",
+            if self.narrow { 1_f32 } else { 0. },
+            policy,
+            w,
+            cx,
+        );
+        let frame = (full + (narrow - full) * share).round();
         let content = match self.example {
-            Example::Card => self.card(frame, cx),
+            Example::Card => self.card(frame, w, cx),
             Example::Button => self.button(cx),
             Example::Progress => self.indicator(cx),
         };
-        // Резервируем место для двух строк подписи и кнопки в узкой карточке.
-        // При смене образца панель оформления остаётся на месте.
-        let min_height = if side_by_side {
-            px(HEIGHT) + (t.heading + t.caption) * 1.5 + t.padding * 4. + t.control + t.gap + px(4.)
-        } else {
-            px(144.) + t.padding * 2.
-        };
-        let surface = div()
+        div()
+            .id("stage")
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, w, cx| {
+                let size = w.viewport_size();
+                this.look(
+                    point(
+                        event.position.x / size.width * 2. - 1.,
+                        event.position.y / size.height * 2. - 1.,
+                    ),
+                    cx,
+                );
+            }))
+            .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                if !over {
+                    this.look(Point::default(), cx);
+                }
+            }))
             .flex()
-            .relative()
             .min_w_0()
-            .min_h(min_height)
-            .flex_grow(1.)
-            .flex_shrink_0()
-            .py(t.padding)
             .items_center()
             .justify_center()
-            .bg(t.colors.sidebar)
-            .when(self.grid, |s| {
-                s.child(dot_grid(t.colors.muted.opacity(0.32)))
-            })
+            // Образец стоит в центре свободного места между шапкой и доком.
+            .when_some(stage, |s, height| s.min_h(height))
             .child(
                 ui::row(cx)
                     .justify_center()
                     .w(frame)
                     .min_w_0()
                     .child(content),
-            );
-        ui::column(cx)
-            .min_w_0()
-            .gap_0()
-            .child(toolbar)
-            .child(surface)
+            )
     }
 
-    fn preview_controls(
-        &self,
-        frame: Pixels,
-        can_narrow: bool,
-        side_by_side: bool,
-        cx: &Context<Self>,
-    ) -> Div {
-        let t = tokens(cx);
-        let buttons = [
-            (false, IconName::Monitor, "gallery-wide"),
-            (true, IconName::Smartphone, "gallery-narrow"),
-        ]
-        .into_iter()
-        .filter(|_| can_narrow)
-        .map(|(narrow, icon, key)| {
-            ui::icon_button(key, icon, tr(cx, key), cx)
-                .selected(self.narrow == narrow)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.narrow = narrow;
-                    cx.notify();
-                }))
-        });
-        let controls = ui::choice_group(
-            "preview-width",
-            format!(
-                "{} · {:.0} px",
-                tr(cx, "gallery-preview-width"),
-                frame.as_f32()
-            ),
-            buttons,
-            cx,
-        )
-        .border_0()
-        .p_0()
-        .gap(px(4.))
-        .when(!can_narrow, |s| {
-            s.child(
-                Icon::new(IconName::MoveHorizontal)
-                    .size(t.body)
-                    .text_color(t.colors.muted),
-            )
-        })
-        .child(
-            ui::caption(format!("{:.0} px", frame.as_f32()), cx)
-                .pl(t.gap)
-                .font_family(cx.theme().mono_font_family.clone()),
-        );
-        let grid = ui::icon_button(
-            "preview-grid",
-            IconName::Grid3x3,
-            tr(cx, "gallery-grid"),
-            cx,
-        )
-        .selected(self.grid)
-        .toggled(self.grid)
-        .when(self.grid, |s| {
-            s.bg(t.colors.selected).text_color(t.colors.accent)
-        })
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.grid = !this.grid;
+    /// Обложка поворачивается за указателем, пока он над сценой.
+    fn look(&mut self, gaze: Point<f32>, cx: &mut Context<Self>) {
+        if self.example == Example::Card && self.gaze != gaze && tokens(cx).animations {
+            self.gaze = gaze;
             cx.notify();
-        }));
-        let actions = ui::row(cx).gap_1().child(grid).when(!side_by_side, |s| {
-            s.child(
-                ui::icon_button(
-                    "to-inspector",
-                    IconName::ArrowDown,
-                    tr(cx, "gallery-to-properties"),
-                    cx,
-                )
-                .track_focus(&self.to_inspector)
-                .on_click(cx.listener(|this, _, w, cx| {
-                    this.to_preview.focus(w, cx);
-                    this.inspector_anchor.scroll_to(w, cx);
-                    w.on_next_frame(|w, _| w.refresh());
-                })),
-            )
-        });
-        stage_header(cx).px(t.gap).child(controls).child(actions)
+        }
     }
 
-    fn card(&self, width: Pixels, cx: &App) -> Div {
+    fn card(&self, width: Pixels, w: &mut Window, cx: &mut App) -> Div {
         let t = tokens(cx);
         let title = field_text(&self.title, "gallery-lake", cx);
         let height = self.height.read(cx).value().start();
-        // На тёмном пейзаже в обоих режимах используется светлый оттенок.
-        let tint = ui::theme::accent_color(preferences(cx).theme.accent, true);
-        let image = img(self.cover.clone())
-            .object_fit(ObjectFit::Cover)
+        // Рисунок вложен в карточку с полем, его скругление концентрично ей.
+        let inset = px(10.);
+        let image = self.cover.view(px(height), self.gaze, w, cx);
+        // Планы рисунка обрезаны прямоугольником. Рамка цвета карточки
+        // закрывает его углы и даёт внутреннее скругление.
+        let mask = div()
+            .absolute()
+            .top_0()
+            .left_0()
             .w_full()
-            .h(px(height))
-            .flex_shrink_0()
-            .bg(tint)
-            .rounded_t(t.panel_radius);
+            .h(px(height) + inset * 2.)
+            .border(inset)
+            .border_color(t.colors.surface)
+            .rounded(t.panel_radius);
+        let landscape = if t.dark {
+            "gallery-landscape-night"
+        } else {
+            "gallery-landscape"
+        };
         // Img не передаёт роль в AccessKit. Даём описанию те же границы,
         // сохраняя исходную область обрезки рисунка при любом масштабе.
         let description = div()
             .id("cover")
             .role(Role::Image)
-            .aria_label(format!("{title}. {}", tr(cx, "gallery-landscape")))
+            .aria_label(format!("{title}. {}", tr(cx, landscape)))
             .when(self.show_size, |s| s.aria_description("1200 × 500 px"))
             .absolute()
-            .top_0()
-            .left_0()
-            .w_full()
+            .top(inset)
+            .left(inset)
+            .right(inset)
             .h(px(height));
         let details = ui::column(cx)
             .line_height(tnengine::gpui::relative(1.5))
@@ -200,7 +133,7 @@ impl Playground {
             .when(self.show_size, |s| {
                 s.child(ui::caption("1200 × 500 px", cx))
             });
-        let source = Source::Cover(tint);
+        let source = Source::Cover;
         let copied = self.copies.active(source, cx);
         let label = if copied && !self.copy_icon {
             "gallery-copied-svg"
@@ -217,10 +150,15 @@ impl Playground {
                     IconName::Copy
                 })
             })
-            .on_click(self.copies.handler(source, move |_| exported_svg(tint)));
+            .on_click(
+                self.copies
+                    .handler(source, |cx| cover::source(tokens(cx).dark).to_owned()),
+            );
         let two_rows = width < (t.body * 21.).max(px(312.));
         let summary = ui::row(cx)
-            .p(t.padding)
+            .px(t.padding * 0.5)
+            .pt(t.padding * 0.8)
+            .pb(t.padding * 0.4)
             .justify_between()
             .when(two_rows, |s| s.flex_col().items_start())
             .child(details.when(two_rows, |s| s.flex_none().w_full()))
@@ -228,12 +166,11 @@ impl Playground {
         ui::card(cx)
             .relative()
             .gap_0()
-            .p_0()
+            .p(inset)
             .w_full()
             .min_w_0()
-            .overflow_hidden()
-            .shadow_md()
             .child(image)
+            .child(mask)
             .child(description)
             .child(summary)
     }
@@ -260,11 +197,13 @@ impl Playground {
             tr(cx, "gallery-button-clicked"),
             self.button.clicks
         );
-        ui::column(cx)
+        ui::card(cx)
+            .w_full()
             .min_w_0()
-            .max_w_full()
             .items_center()
-            .gap(t.padding)
+            .p(t.padding * 1.5)
+            .pt(t.padding * 2.5)
+            .gap(t.padding * 1.5)
             .child(action)
             .child(
                 LiveRegion::new("button-count", clicks)
@@ -278,13 +217,17 @@ impl Playground {
         let value = self.progress.read(cx).value().start();
         let label = tr(cx, "gallery-demo-progress");
         let text = ui::heading(format!("{value:.0}%"), cx);
-        let demo = ui::column(cx).items_center().w_full().gap(t.padding);
+        let demo = ui::card(cx)
+            .items_center()
+            .w_full()
+            .gap(t.padding)
+            .p(t.padding * 1.5);
         if self.circle {
             demo.child(
                 ProgressCircle::new("circle-demo")
                     .size(px(112.))
                     .value(value)
-                    .color(t.colors.accent)
+                    .color(t.colors.fill)
                     .accessibility_label(label)
                     .when(self.percent, |s| s.child(text)),
             )
@@ -293,36 +236,12 @@ impl Playground {
                 Progress::new("line-demo")
                     .value(value)
                     .large()
-                    .color(t.colors.accent)
+                    .color(t.colors.fill)
                     .accessibility_label(label),
             )
             .when(self.percent, |s| s.child(text))
         }
     }
-}
-
-fn dot_grid(color: Hsla) -> impl IntoElement {
-    canvas(
-        |_, _, _| (),
-        move |bounds, _, w, _| {
-            let step = px(16.);
-            let mut y = bounds.top() + step / 2.;
-            while y < bounds.bottom() {
-                let mut x = bounds.left() + step / 2.;
-                while x < bounds.right() {
-                    w.paint_quad(fill(
-                        Bounds::new(point(x, y), size(px(1.5), px(1.5))),
-                        color,
-                    ));
-                    x += step;
-                }
-                y += step;
-            }
-        },
-    )
-    .absolute()
-    .inset_0()
-    .size_full()
 }
 
 #[cfg(test)]
@@ -344,44 +263,16 @@ mod tests {
                 );
                 for width in 375..=1920 {
                     let layout = Layout::new(px(width as f32), t);
-                    let space = layout.content - layout.inspector.unwrap_or_default() - px(2.);
-                    let full = frame_width(space, false, t);
-                    let narrow = frame_width(space, true, t);
-                    assert!(full + t.padding * 2. <= space);
+                    let side = layout.inspector.map_or(px(0.), |w| w + Layout::GUTTER);
+                    let space = layout.content - side;
+                    let full = frame_width(space, false);
+                    let narrow = frame_width(space, true);
+                    assert!(full <= space);
                     assert!(full <= FULL);
                     assert_eq!(narrow, full.min(NARROW));
                     assert!(narrow >= px(240.));
                 }
             }
-        }
-    }
-
-    #[test]
-    fn preview_tints_only_the_background() {
-        let image = cover();
-        let svg = std::str::from_utf8(&image.bytes).unwrap();
-        assert_eq!(LAKE.matches("currentColor").count(), 1);
-        assert!(!svg.contains("currentColor"));
-        assert!(svg.contains(r#"<path fill="none" d="M0 0h1200v500H0Z"/>"#));
-        assert!(svg.contains(r#"viewBox="0 0 1200 500""#));
-    }
-
-    #[test]
-    fn copied_cover_matches_the_resolved_accent() {
-        for accent in [
-            Accent::Blue,
-            Accent::Amber,
-            Accent::Green,
-            Accent::Violet,
-            Accent::Rose,
-            Accent::Teal,
-        ] {
-            let tint = ui::theme::accent_color(accent, true);
-            let svg = exported_svg(tint);
-            assert!(svg.contains(&format!("fill=\"{}\"", tint.to_hex())));
-            assert!(!svg.contains("currentColor"));
-            assert!(svg.contains("viewBox=\"0 0 1200 500\""));
-            assert!(svg.contains(r#"width="1200" height="500""#));
         }
     }
 }

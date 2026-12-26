@@ -13,7 +13,7 @@ use navigation::{FindSection, Page, SwitchPane};
 use playground::Playground;
 use tnengine::{
     components::{WindowExt, scroll::ScrollableElement},
-    gpui::{self, FocusHandle, KeyBinding, Pixels, ScrollHandle},
+    gpui::{self, Anchor, FocusHandle, KeyBinding, Pixels, ScrollHandle},
     prelude::*,
 };
 
@@ -26,7 +26,12 @@ fn main() -> gpui::Result<()> {
     let mut app = Application::new("TNEngine Gallery")
         .id("com.thenofis.tn-gallery")
         .version(env!("CARGO_PKG_VERSION"))
-        .theme(Theme::new().accent(Accent::Teal).mode(ThemeMode::Dark))
+        .theme(
+            Theme::new()
+                .palette(Palette::Slate)
+                .accent(Accent::Coral)
+                .mode(ThemeMode::System),
+        )
         .size(1100., 760.)
         .min_size(375., 360.);
     for (lang, ftl) in LOCALES {
@@ -35,13 +40,12 @@ fn main() -> gpui::Result<()> {
     app.run(Gallery::new)
 }
 
-/// Все пороги примеров привязаны к оставшемуся после навигации месту.
+/// Все пороги примеров привязаны к ширине содержимого.
 #[derive(Clone, Copy)]
 struct Layout {
-    compact: bool,
+    /// В доке хватает места и разделам, и действиям.
+    wide: bool,
     short_header: bool,
-    header_height: Pixels,
-    rail: Pixels,
     inset: Pixels,
     content: Pixels,
     inspector: Option<Pixels>,
@@ -49,39 +53,41 @@ struct Layout {
 
 impl Layout {
     const MAX_WIDTH: Pixels = px(1120.);
+    /// Просвет между образцом и парящей панелью свойств.
+    const GUTTER: Pixels = px(24.);
 
     fn new(width: Pixels, t: ui::Tokens) -> Self {
-        let compact = width < px(860.).max(t.body * 53.);
-        let rail = if compact {
-            (t.control + px(18.)).max(px(60.))
-        } else {
-            (t.body * 13.).max(px(220.))
-        };
-        let space = width - rail;
-        let inset = if compact {
-            (space / 26.).clamp(px(12.), px(20.))
-        } else {
-            (space / 26.).clamp(px(24.), px(44.))
-        };
-        let content = (space - inset * 2.).clamp(px(0.), Self::MAX_WIDTH);
-        let inspector = (t.body * 18.).max(px(274.)) + t.gap;
+        let inset = (width / 32.).clamp(px(12.), px(32.));
+        let content = (width - inset * 2.).clamp(px(0.), Self::MAX_WIDTH);
+        let inspector = (t.body * 20.).max(px(290.));
         let preview = (t.body * 18.).max(px(288.));
-        let short_header = content < t.body * 35.;
         Self {
-            compact,
-            short_header,
-            header_height: t.control + px(if short_header { 16. } else { 30. }),
-            rail,
-            inset: (space - content) / 2.,
+            wide: width >= t.control * 17.,
+            short_header: content < t.body * 35.,
+            inset: (width - content) / 2.,
             content,
-            inspector: (content >= inspector + preview).then_some(inspector),
+            inspector: (content >= inspector + Self::GUTTER + preview).then_some(inspector),
         }
     }
+
+    /// Высота сцены, при которой экран конструктора заполняет окно без прокрутки.
+    fn stage(window: Pixels, cx: &App) -> Pixels {
+        window - Self::top(tokens(cx)) * 2. - header_height(cx) - layout::dock_space(cx)
+    }
+
+    fn top(t: ui::Tokens) -> Pixels {
+        t.padding * 1.25
+    }
+}
+
+/// Высота группы выбора вместе с её внутренним отступом.
+fn header_height(cx: &App) -> Pixels {
+    tokens(cx).control + px(8.)
 }
 
 struct Gallery {
     focus: FocusHandle,
-    current_section: FocusHandle,
+    section_focus: [FocusHandle; Page::ALL.len()],
     content_focus: FocusHandle,
     row_focus: FocusHandle,
     setting: Option<&'static str>,
@@ -96,6 +102,10 @@ struct Gallery {
     split: bool,
     sidebar_width: Pixels,
     archive: bool,
+    /// Какие письма образца лежат в архиве.
+    archived: [bool; layout_sample::LETTERS.len()],
+    /// Образец кнопки, которая ждёт окончания работы.
+    sync: samples::SyncState,
 }
 
 impl Gallery {
@@ -121,10 +131,10 @@ impl Gallery {
         let scroll = ScrollHandle::default();
         let copies = copy::Copies::new(cx);
         copies.observe(cx);
-        let playground = cx.new(|cx| Playground::new(scroll.clone(), copies.clone(), w, cx));
+        let playground = cx.new(|cx| Playground::new(copies.clone(), w, cx));
         Self {
             focus,
-            current_section: cx.focus_handle(),
+            section_focus: std::array::from_fn(|_| cx.focus_handle()),
             content_focus: cx.focus_handle(),
             row_focus: cx.focus_handle().tab_stop(false),
             setting: None,
@@ -139,71 +149,100 @@ impl Gallery {
             split: true,
             sidebar_width: layout_sample::INITIAL_WIDTH,
             archive: false,
+            archived: Default::default(),
+            sync: samples::SyncState::Ready,
         }
     }
 
-    fn body(&self, layout: Layout, cx: &mut Context<Self>) -> gpui::Div {
+    fn header(&self, layout: Layout, cx: &mut Context<Self>) -> gpui::Div {
+        let t = tokens(cx);
+        let (_, key, desc) = self.page.info();
+        let action = match self.page {
+            Page::Playground => Some(
+                self.playground
+                    .update(cx, |pg, cx| pg.tabs(layout, cx).into_any_element()),
+            ),
+            Page::Foundation => Some(foundation::copy_palette(&self.copies, cx).into_any_element()),
+            Page::Controls => Some(self.customize_button(cx).into_any_element()),
+            Page::Feedback => Some(self.feedback_picker(layout, cx).into_any_element()),
+            Page::Layout => Some(self.layout_picker(layout, cx).into_any_element()),
+            Page::Fields | Page::Settings => None,
+        };
+        let text = ui::column(cx)
+            .gap_0()
+            .min_w_0()
+            .child(ui::title(tr(cx, key), cx).truncate())
+            // У конструктора пояснение заменяет сам образец.
+            .when(self.page != Page::Playground && !layout.short_header, |s| {
+                s.child(div().text_color(t.colors.muted).child(tr(cx, desc)))
+            });
+        let top = ui::row(cx)
+            .w_full()
+            .min_h(header_height(cx))
+            .justify_between()
+            .child(text)
+            .when(!layout.wide, |s| {
+                s.child(
+                    ui::row(cx)
+                        .gap_0()
+                        .flex_shrink_0()
+                        .children(self.actions(Anchor::TopRight, cx)),
+                )
+            });
+        if layout.wide {
+            top.children(action)
+        } else {
+            ui::column(cx)
+                .w_full()
+                .child(top)
+                // Переход из поиска пропускает кнопки шапки и ведёт к содержимому.
+                .when(self.setting.is_none(), |s| {
+                    s.child(div().track_focus(&self.row_focus).tab_stop(false))
+                })
+                .children(action)
+        }
+    }
+
+    fn body(&self, layout: Layout, w: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
         let t = tokens(cx);
         let mut content = ui::column(cx)
             .w_full()
             .min_w_0()
-            .max_w(Layout::MAX_WIDTH)
-            .gap(t.padding + t.gap)
-            .flex_shrink_0();
-        // В узком окне название настроек уже есть на панели. Сохраняем место
-        // для сообщения о записи и кнопки повтора при крупном тексте.
-        let compact_settings = layout.short_header && self.page == Page::Settings;
-        if self.page != Page::Playground && !compact_settings {
-            let (_, key, desc) = self.page.info();
-            let header = ui::column(cx)
-                .gap_1()
-                .min_w_0()
-                .max_w_full()
-                .when(!layout.short_header, |s| {
-                    s.child(ui::title(tr(cx, key), cx))
-                })
-                .child(div().text_color(t.colors.muted).child(tr(cx, desc)));
-            let action = match self.page {
-                Page::Foundation => {
-                    Some(foundation::copy_palette(&self.copies, cx).into_any_element())
-                }
-                Page::Controls => Some(self.customize_button(cx).into_any_element()),
-                Page::Feedback => Some(self.feedback_picker(layout, cx).into_any_element()),
-                Page::Layout => Some(self.layout_picker(layout, cx).into_any_element()),
-                _ => None,
-            };
-            content = if let Some(action) = action {
-                content.child(
-                    ui::row(cx)
-                        .justify_between()
-                        .flex_wrap()
-                        .when(layout.short_header, |s| s.flex_col().items_start())
-                        .child(header)
-                        .child(action),
-                )
+            // Заголовок настроек стоит над своей колонкой, а не у края окна.
+            .max_w(if self.page == Page::Settings {
+                px(760.)
             } else {
-                content.child(header)
-            };
-        }
+                Layout::MAX_WIDTH
+            })
+            .gap(Layout::top(t))
+            .flex_shrink_0();
+        content = content.child(self.header(layout, cx));
         match self.page {
             Page::Playground => content.child(self.playground.clone()),
             Page::Controls => content.child(self.controls(layout.content, cx)),
             Page::Fields => content.child(self.fields(layout.content, cx)),
-            Page::Feedback => content.child(self.feedback(cx)),
-            Page::Foundation => content.child(foundation::page(layout.content, &self.copies, cx)),
-            Page::Layout => content.child(self.layout_sample(layout.content, cx)),
-            Page::Settings => content.child(settings::page_with_rows(
-                cx,
-                ui::column(cx)
-                    .child(ui::divider(cx))
-                    .child(ui::heading(tr(cx, "gallery-custom"), cx))
-                    .child(settings::switch_row(
-                        "gallery.labels",
-                        tr(cx, "gallery-show-labels"),
+            Page::Feedback => content.child(self.feedback(layout.content, cx)),
+            Page::Foundation => content
+                .child(appearance::theme(layout.content, &self.copies, w, cx))
+                .child(foundation::page(layout.content, &self.copies, cx)),
+            Page::Layout => content.child(self.layout_sample(layout.content, w, cx)),
+            Page::Settings => content.child(
+                ui::card(cx)
+                    .w_full()
+                    .p(t.padding * 1.25)
+                    .child(settings::page_with_rows(
                         cx,
+                        ui::column(cx)
+                            .child(ui::divider(cx))
+                            .child(ui::heading(tr(cx, "gallery-custom"), cx))
+                            .child(settings::switch_row(
+                                "gallery.labels",
+                                tr(cx, "gallery-show-labels"),
+                                cx,
+                            )),
+                        |key, row| row.when(self.setting == Some(key), |s| self.focus_row(s, cx)),
                     )),
-                |key, row| row.when(self.setting == Some(key), |s| self.focus_row(s, cx)),
-            )),
+            ),
         }
     }
 }
@@ -215,11 +254,11 @@ impl Render for Gallery {
         let layout = Layout::new(viewport.width, t);
         // После перехода из поиска порядок Tab известен только у новой страницы.
         if self.content_focus.is_focused(w) {
-            let target = self.setting.map(|_| self.row_focus.clone());
+            let target = self.row_focus.clone();
             let content = self.content_focus.clone();
             w.on_next_frame(move |w, cx| {
                 if content.is_focused(w) {
-                    if let Some(target) = target.filter(|target| target.is_rendered(w)) {
+                    if target.is_rendered(w) {
                         target.focus(w, cx);
                     }
                     w.focus_next(cx);
@@ -229,10 +268,11 @@ impl Render for Gallery {
         let content = ui::column(cx)
             .items_center()
             .px(layout.inset)
-            .py(layout.inset.min(px(24.)))
+            .pt(Layout::top(t))
+            .pb(layout::dock_space(cx))
             .w_full()
             .flex_shrink_0()
-            .child(self.body(layout, cx));
+            .child(self.body(layout, w, cx));
         let area = div()
             .id(("page", self.page as usize))
             .role(gpui::Role::Main)
@@ -244,15 +284,13 @@ impl Render for Gallery {
             .track_scroll(&self.scroll)
             .overflow_y_scroll()
             .child(content);
-        let body = layout::page(cx).child(self.toolbar(layout, w, cx)).child(
-            div()
-                .relative()
-                .flex_1()
-                .min_h_0()
-                .child(area)
-                .vertical_scrollbar(&self.scroll),
-        );
-        layout::split(layout.rail, self.nav(layout, viewport.height, cx), body, cx)
+        let body = div()
+            .relative()
+            .size_full()
+            .child(area)
+            .vertical_scrollbar(&self.scroll);
+        let dock = self.dock(layout, cx);
+        layout::docked(body, dock, cx)
             .child(self.copies.announcement(cx))
             .key_context("Gallery")
             .track_focus(&self.focus)
@@ -302,16 +340,14 @@ mod tests {
                 for width in 375..=1920 {
                     let width = width as f32;
                     let layout = Layout::new(px(width), t);
-                    assert!(layout.content >= px(280.));
-                    assert!(layout.content >= t.control * 6. + px(6.) * 5.);
+                    assert!(layout.content >= px(350.));
+                    // Все акценты помещаются в один ряд внутри карточки.
+                    assert!(layout.content - t.padding * 2.5 >= t.control * 6.);
                     assert!(layout.content <= Layout::MAX_WIDTH);
-                    assert!(layout.rail + layout.inset * 2. + layout.content <= px(width + 0.01));
-                    assert!(layout.rail >= t.control + px(16.));
-                    // При раскрытии меню центральная область сужается. Открытые
-                    // в ряд элементы должны по-прежнему помещаться рядом.
+                    assert!(layout.inset * 2. + layout.content <= px(width + 0.01));
+                    // При расширении окна открытые в ряд элементы остаются рядом.
                     assert!(!had_inspector || layout.inspector.is_some());
                     assert!(!had_full_header || !layout.short_header);
-                    assert!(layout.compact || layout.inspector.is_some());
                     had_inspector = layout.inspector.is_some();
                     had_full_header = !layout.short_header;
                 }

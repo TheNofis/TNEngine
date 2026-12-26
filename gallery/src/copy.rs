@@ -11,7 +11,7 @@ use tnengine::{
 pub(super) enum Source {
     Color(&'static str, Hsla),
     Palette(Hsla, Hsla),
-    Cover(Hsla),
+    Cover,
 }
 
 impl Source {
@@ -21,7 +21,7 @@ impl Source {
                 format!("{} · {}", tr(cx, "gallery-copied"), value.to_hex()).into()
             }
             Self::Palette(..) => tr(cx, "gallery-palette-copied"),
-            Self::Cover(_) => tr(cx, "gallery-copied-svg"),
+            Self::Cover => tr(cx, "gallery-copied-svg"),
         }
     }
 }

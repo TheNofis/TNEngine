@@ -1,12 +1,12 @@
 //! У каждого примера свои поля. Переключение образца не пересоздаёт их.
+mod cover;
 mod inspector;
 mod preview;
 
-use super::{Layout, appearance, copy::Copies};
-use std::sync::Arc;
+use super::{Layout, copy::Copies};
 use tnengine::{
     components::slider::{SliderEvent, SliderState},
-    gpui::{Div, FocusHandle, Image, ScrollAnchor, ScrollHandle, SharedString},
+    gpui::{FocusHandle, Point, SharedString},
     prelude::*,
 };
 
@@ -49,17 +49,14 @@ pub(super) struct Playground {
     copies: Copies,
     example: Example,
     example_focus: [FocusHandle; Example::ALL.len()],
-    scroll: ScrollHandle,
-    inspector_anchor: ScrollAnchor,
-    to_inspector: FocusHandle,
-    to_preview: FocusHandle,
     narrow: bool,
-    grid: bool,
     title: Entity<InputState>,
     height: Entity<SliderState>,
     show_size: bool,
     copy_icon: bool,
-    cover: Arc<Image>,
+    cover: cover::Cover,
+    /// Место указателя над сценой, от −1 до 1 по каждой оси.
+    gaze: Point<f32>,
     label: Entity<InputState>,
     button: ButtonOptions,
     progress: Entity<SliderState>,
@@ -67,16 +64,11 @@ pub(super) struct Playground {
     percent: bool,
 }
 
-const HEIGHT: f32 = 172.;
+const HEIGHT: f32 = 188.;
 const PROGRESS: f32 = 65.;
 
 impl Playground {
-    pub(super) fn new(
-        scroll: ScrollHandle,
-        copies: Copies,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub(super) fn new(copies: Copies, w: &mut Window, cx: &mut Context<Self>) -> Self {
         copies.observe(cx);
         let title = cx.new(|cx| InputState::new(w, cx).placeholder(tr(cx, "gallery-lake")));
         let label = cx.new(|cx| InputState::new(w, cx).placeholder(tr(cx, "gallery-save")));
@@ -114,17 +106,13 @@ impl Playground {
             copies,
             example: Example::Card,
             example_focus: Example::ALL.map(|_| cx.focus_handle()),
-            inspector_anchor: ScrollAnchor::for_handle(scroll.clone()),
-            scroll,
-            to_inspector: cx.focus_handle(),
-            to_preview: cx.focus_handle(),
             narrow: false,
-            grid: true,
             title,
             height,
             show_size: true,
             copy_icon: true,
-            cover: preview::cover(),
+            cover: cover::Cover::new(),
+            gaze: Point::default(),
             label,
             button: ButtonOptions::default(),
             progress,
@@ -200,86 +188,42 @@ impl Playground {
         cx.notify();
     }
 
-    fn header(&self, layout: Layout, cx: &mut Context<Self>) -> Div {
+    pub(super) fn tabs(&self, layout: Layout, cx: &mut Context<Self>) -> ui::Toolbar {
         let t = tokens(cx);
-        let show_icons = layout.content >= t.body * 29.;
         let buttons = Example::ALL.map(|example| {
-            let (icon, key) = example.info();
+            let (_, key) = example.info();
             ui::button(key, tr(cx, key), cx)
                 .track_focus(&self.example_focus[example as usize])
                 .selected(self.example == example)
-                .px(if show_icons { t.padding } else { px(3.) })
-                .when(layout.short_header, |s| s.flex_grow(1.))
-                .when(show_icons, |s| s.icon(icon))
+                .when(layout.short_header, |s| s.px(t.gap).flex_grow(1.))
                 .on_click(cx.listener(move |this, _, _, cx| this.select(example, cx)))
         });
-        let tabs = ui::choice_group("examples", tr(cx, "gallery-samples"), buttons, cx)
-            .when(layout.short_header, |s| s.w_full());
-        ui::row(cx)
-            .w_full()
-            .flex_wrap()
-            .justify_between()
-            .when(!layout.short_header, |s| {
-                s.child(ui::title(tr(cx, "gallery-playground"), cx))
-            })
-            .child(tabs)
+        let tabs = ui::choice_group("examples", tr(cx, "gallery-samples"), buttons, cx);
+        ui::raise(tabs, cx).when(layout.short_header, |s| s.w_full())
     }
 }
 
 impl Render for Playground {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = tokens(cx);
-        let layout = Layout::new(w.viewport_size().width, t);
-        let width = layout.content;
-        let side_by_side = layout.inspector.is_some();
-        let available = width - layout.inspector.unwrap_or_default() - px(2.);
-        let preview = self
-            .preview(available, side_by_side, cx)
-            .when(side_by_side, |s| s.flex_1())
-            .when(!side_by_side, |s| s.w_full());
-        let properties = self
-            .properties(side_by_side, cx)
-            .border_color(t.colors.border)
-            .when_some(layout.inspector, |s, inspector| {
-                s.w(inspector).border_l_1().flex_shrink_0()
-            })
-            .when(!side_by_side, |s| s.w_full().border_t_1());
-        let stage = div()
+        let window = w.viewport_size();
+        let layout = Layout::new(window.width, tokens(cx));
+        let side = layout.inspector;
+        let width = layout.content - side.map_or(px(0.), |width| width + Layout::GUTTER);
+        let stage = side.map(|_| Layout::stage(window.height, cx));
+        let preview = self.preview(width, stage, w, cx);
+        let properties = self.properties(preview::can_narrow(width), cx);
+        div()
             .flex()
             .w_full()
             .min_w_0()
-            .flex_shrink_0()
-            .border_1()
-            .border_color(t.colors.border)
-            .rounded(t.panel_radius)
-            .overflow_hidden()
-            .when(!side_by_side, |s| s.flex_col())
-            .child(preview)
-            .child(
-                properties
-                    .id("inspector")
-                    .anchor_scroll(Some(self.inspector_anchor.clone())),
-            );
-        ui::column(cx)
-            .w_full()
-            .min_w_0()
-            .gap(t.padding + px(4.))
-            .child(self.header(layout, cx))
-            .child(stage)
-            .child(appearance::theme(width, &self.copies, w, cx))
+            .gap(Layout::GUTTER)
+            .when(side.is_none(), |s| s.flex_col())
+            .child(preview.when(side.is_some(), |s| s.flex_1()))
+            .child(match side {
+                Some(width) => properties.w(width).flex_shrink_0().self_start(),
+                None => properties.w_full(),
+            })
     }
-}
-
-fn stage_header(cx: &App) -> Div {
-    let t = tokens(cx);
-    ui::row(cx)
-        .h(t.control + t.gap * 2.)
-        .px(t.padding)
-        .flex_shrink_0()
-        .justify_between()
-        .bg(t.colors.surface)
-        .border_b_1()
-        .border_color(t.colors.border)
 }
 
 fn field_text(field: &Entity<InputState>, fallback: &str, cx: &App) -> SharedString {

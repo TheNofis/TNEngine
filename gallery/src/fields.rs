@@ -114,9 +114,9 @@ impl Gallery {
         let count = raw.trim().chars().count();
         let pinned = preferences(cx).switches.get(PIN) == Some(&true);
         let menu = ui::row(cx)
-            .bg(t.colors.sidebar)
+            .bg(t.colors.control)
             .rounded(t.radius)
-            .p(t.gap)
+            .p(t.gap * 1.5)
             .child(
                 Icon::new(IconName::Folder)
                     .size(t.heading)

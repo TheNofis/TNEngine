@@ -2,44 +2,27 @@
 use super::copy::{Copies, Source};
 use tnengine::{
     components::{ActiveTheme, Colorize, button::Button, popover::Popover},
-    gpui::{Anchor, Div, FontWeight, Pixels, relative},
+    gpui::{Anchor, Div, FontWeight, Pixels, relative, transparent_black},
     prelude::*,
     ui::theme::{PALETTES, palette_name},
 };
 
-pub(super) fn picker(wide: bool, cx: &App) -> Popover {
-    let t = tokens(cx);
-    let label = tr(cx, "gallery-quick-theme");
-    let current = palette_name(preferences(cx).theme.palette);
-    let trigger = if wide {
-        Button::new("accent-menu")
-            .ghost()
-            .h(t.control)
-            .accessibility_label(format!("{label} · {current}"))
-            .tooltip(label)
-            .child(
-                ui::row(cx)
-                    .child(
-                        Icon::new(IconName::Palette)
-                            .size(t.body + px(3.))
-                            .text_color(t.colors.accent),
-                    )
-                    .child(current)
-                    .child(
-                        Icon::new(IconName::ChevronDown)
-                            .size(t.body)
-                            .text_color(t.colors.muted),
-                    ),
-            )
-    } else {
-        ui::icon_button("accent-menu", IconName::Palette, label, cx).text_color(t.colors.accent)
-    };
+pub(super) fn picker(anchor: Anchor, cx: &App) -> Popover {
+    let trigger = ui::icon_button(
+        "accent-menu",
+        IconName::Palette,
+        tr(cx, "gallery-quick-theme"),
+        cx,
+    );
     Popover::new("pick-accent")
-        .anchor(Anchor::TopRight)
+        .anchor(anchor)
+        .offset(tokens(cx).gap * 2.)
+        .rounded(tokens(cx).panel_radius)
+        .p(tokens(cx).padding)
         .trigger(trigger)
         .content(|_, w, cx| {
             let t = tokens(cx);
-            let width = (t.control * 6. + t.gap * 5.).max(px(266.));
+            let width = (t.control * 6. + t.gap * 6.).max(px(266.));
             let options = palette_grid(false, 2, w, cx).gap(t.gap);
             ui::column(cx)
                 .w(width)
@@ -49,20 +32,21 @@ pub(super) fn picker(wide: bool, cx: &App) -> Popover {
                     |s| s.child(ui::heading(tr(cx, "tn-palette"), cx)),
                 )
                 .child(options)
-                .child(ui::divider(cx))
-                .child(settings::accent_picker(cx).py_0().gap_y(px(4.)))
+                .child(settings::accent_picker(cx).pb_0().gap_y(px(4.)))
         })
 }
 
 pub(super) fn theme(width: Pixels, copies: &Copies, w: &mut Window, cx: &mut App) -> Div {
     let t = tokens(cx);
-    let color = t.colors.accent.to_hex();
-    let source = Source::Color("accent-hex", t.colors.accent);
+    let color = t.colors.fill.to_hex();
+    let source = Source::Color("accent-hex", t.colors.fill);
     let copy = Button::new("accent-hex")
         .h(t.control)
+        .px(t.padding * 0.7)
+        .rounded(t.control)
         .child(
             ui::row(cx)
-                .child(div().rounded_full().size(t.caption).bg(t.colors.accent))
+                .child(div().rounded_full().size(t.caption).bg(t.colors.fill))
                 .child(
                     div()
                         .text_size(t.caption)
@@ -83,7 +67,7 @@ pub(super) fn theme(width: Pixels, copies: &Copies, w: &mut Window, cx: &mut App
         .gap(t.gap + px(4.))
         .w_full();
     let accents = settings::accent_picker(cx).min_w_0().py_0();
-    let accent_row = if width < t.control * 6. + t.gap * 5. + t.body * 10. {
+    let accent_row = if width - t.padding * 2. < t.control * 6. + t.gap * 5. + t.body * 10. {
         ui::column(cx).child(accents).child(copy.w_full())
     } else {
         ui::row(cx)
@@ -96,7 +80,7 @@ pub(super) fn theme(width: Pixels, copies: &Copies, w: &mut Window, cx: &mut App
         .gap(t.gap + px(4.))
         .child(ui::heading(tr(cx, "gallery-theme"), cx))
         .child(palettes)
-        .child(accent_row.pt(t.gap))
+        .child(ui::card(cx).mt(t.gap).py(t.padding * 0.6).child(accent_row))
 }
 
 fn palette_grid(preview: bool, columns: u16, w: &mut Window, cx: &mut App) -> ui::Toolbar {
@@ -132,7 +116,10 @@ fn palette_grid(preview: bool, columns: u16, w: &mut Window, cx: &mut App) -> ui
     })
 }
 
-fn miniature(colors: ui::Colors) -> Div {
+const MINIATURE: Pixels = px(76.);
+
+/// Уменьшенное окно приложения в указанной палитре.
+fn miniature(colors: ui::Colors, radius: Pixels) -> Div {
     let line = |fraction| {
         div()
             .rounded_full()
@@ -146,10 +133,11 @@ fn miniature(colors: ui::Colors) -> Div {
         .w(relative(0.26))
         .justify_center()
         .h_full()
-        .bg(colors.sidebar)
+        .rounded(radius - px(5.))
+        .bg(colors.surface)
         .gap(px(6.))
         .px(px(8.))
-        .child(line(0.8).bg(colors.accent))
+        .child(line(0.8).bg(colors.fill))
         .child(line(0.95))
         .child(line(0.6));
     let content = div()
@@ -166,14 +154,16 @@ fn miniature(colors: ui::Colors) -> Div {
             div()
                 .flex()
                 .gap(px(5.))
-                .child(line(0.32).h(px(9.)).bg(colors.accent))
+                .child(line(0.32).h(px(9.)).bg(colors.fill))
                 .child(line(0.23).h(px(9.)).bg(colors.border)),
         );
     div()
         .w_full()
         .flex()
-        .bg(colors.background)
-        .h(px(58.))
+        .bg(colors.backdrop())
+        .h(MINIATURE)
+        .rounded(radius)
+        .p(px(5.))
         .flex_shrink_0()
         .child(nav)
         .child(content)
@@ -181,14 +171,10 @@ fn miniature(colors: ui::Colors) -> Div {
 
 fn palette_option(palette: Palette, preview: bool, cx: &App) -> Button {
     let t = tokens(cx);
+    let c = t.colors;
     let current = preferences(cx).theme;
     let selected = current.palette == palette;
     let name = palette_name(palette);
-    let fg = if selected {
-        t.colors.accent
-    } else {
-        t.colors.text
-    };
     let caption = ui::row(cx)
         .h(t.control)
         .px(px(9.))
@@ -200,11 +186,13 @@ fn palette_option(palette: Palette, preview: bool, cx: &App) -> Button {
         } else {
             FontWeight::MEDIUM
         })
-        .text_color(fg)
+        .text_color(if selected { c.accent } else { c.text })
         .child(div().min_w_0().truncate().child(name))
         .when(selected, |s| {
             s.child(Icon::new(IconName::CircleCheck).size(t.body))
         });
+    // Рамка выбора отделена от образца зазором, чтобы палитра не меняла вид.
+    let inset = px(6.);
     Button::new(("palette-tile", palette as usize))
         .ghost()
         .tab_stop(true)
@@ -213,31 +201,35 @@ fn palette_option(palette: Palette, preview: bool, cx: &App) -> Button {
         .accessibility_label(name)
         .w_full()
         .min_w_0()
-        .h(if preview { px(62.) } else { px(4.) } + t.control)
+        .h(t.control
+            + if preview {
+                MINIATURE + inset * 2.
+            } else {
+                px(4.)
+            })
         .p_0()
-        .bg(if selected {
-            t.colors.selected
-        } else {
-            t.colors.surface
+        .when(!preview, |s| {
+            s.bg(if selected { c.selected } else { c.control })
         })
+        .when(preview, |s| ui::raise(s, cx))
         .border_2()
         .border_color(if selected {
-            t.colors.accent
+            c.fill
         } else {
-            t.colors.border
+            transparent_black()
         })
-        .rounded(t.panel_radius)
+        .rounded(if preview { t.panel_radius } else { t.radius })
         .child(
             ui::column(cx)
                 .w_full()
                 .gap_0()
-                .rounded(t.panel_radius - px(2.))
-                .overflow_hidden()
                 .when(preview, |s| {
-                    s.child(miniature(ui::Colors::resolve(
-                        current.palette(palette),
-                        t.dark,
-                    )))
+                    let sample = ui::Colors::resolve(current.palette(palette), t.dark);
+                    s.child(
+                        div()
+                            .p(inset - px(2.))
+                            .child(miniature(sample, t.panel_radius - inset)),
+                    )
                 })
                 .child(caption),
         )

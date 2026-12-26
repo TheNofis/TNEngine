@@ -1,13 +1,38 @@
 //! Сравнение одной и двух панелей в реальной области просмотра.
 use super::{Gallery, Layout};
+use std::rc::Rc;
 use tnengine::{
     components::{ActiveTheme, InteractiveElementExt, resize_handle},
-    gpui::{Axis, ClickEvent, Div, DragMoveEvent, Empty, Pixels, Role},
+    gpui::{AnyElement, Axis, ClickEvent, Div, DragMoveEvent, Empty, FontWeight, Pixels, Role},
     prelude::*,
 };
 
 pub(super) const INITIAL_WIDTH: Pixels = px(190.);
 const STEP: Pixels = px(16.);
+
+/// Тестовые письма: значок, заголовок и пояснение.
+pub(super) const LETTERS: [(IconName, &str, &str); 4] = [
+    (
+        IconName::Palette,
+        "gallery-letter-mockup",
+        "gallery-letter-mockup-text",
+    ),
+    (
+        IconName::FileText,
+        "gallery-letter-report",
+        "gallery-letter-report-text",
+    ),
+    (
+        IconName::Calendar,
+        "gallery-letter-meeting",
+        "gallery-letter-meeting-text",
+    ),
+    (
+        IconName::Package,
+        "gallery-letter-release",
+        "gallery-letter-release-text",
+    ),
+];
 
 struct ResizeMenu;
 
@@ -20,15 +45,21 @@ struct Panes {
 }
 
 impl Panes {
+    /// Ширина меню из одних значков вместе с отступами вокруг панели.
+    fn icons(t: ui::Tokens) -> Pixels {
+        t.control.max(px(38.)) + t.gap * 3. + px(8.)
+    }
+
     fn new(width: Pixels, split: bool, requested: Pixels, t: ui::Tokens) -> Self {
-        let inner = width - px(2.);
+        let inner = width;
         let min = (t.body * 11.).max(px(164.));
-        let max = (inner - t.body * 15.).min(px(320.));
+        // Письму рядом с меню нужно место под заголовок, иначе остаются значки.
+        let max = (inner - t.body * 19.).min(px(320.));
         let compact = max <= min;
         let menu = if !split {
             px(0.)
         } else if compact {
-            px(64.)
+            Self::icons(t)
         } else {
             requested.clamp(min, max)
         };
@@ -59,12 +90,16 @@ impl Gallery {
                     cx.notify();
                 }))
         });
-        ui::choice_group("panes", tr(cx, "gallery-layout"), buttons, cx)
-            .when(layout.short_header, |s| s.w_full())
+        ui::raise(
+            ui::choice_group("panes", tr(cx, "gallery-layout"), buttons, cx),
+            cx,
+        )
+        .when(layout.short_header, |s| s.w_full())
     }
 
-    fn sample_menu(&self, panes: &Panes, cx: &Context<Self>) -> Div {
+    fn sample_menu(&self, panes: &Panes, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let t = tokens(cx);
+        let glide = ui::Glide::new("folder-marker", w, cx);
         let items = [
             (false, "gallery-inbox", IconName::Inbox),
             (true, "gallery-archive", IconName::Archive),
@@ -76,10 +111,11 @@ impl Gallery {
             } else {
                 layout::nav_item(key, icon, tr(cx, key), selected, cx)
             };
-            button.on_click(cx.listener(move |this, _, _, cx| {
+            let button = button.on_click(cx.listener(move |this, _, _, cx| {
                 this.archive = archive;
                 cx.notify();
-            }))
+            }));
+            glide.track(usize::from(archive), button)
         });
         let menu = ui::Toolbar::new("sample-menu")
             .axis(Axis::Vertical)
@@ -87,10 +123,10 @@ impl Gallery {
             .flex()
             .flex_col()
             .gap(t.gap)
-            .when(panes.compact, |s| s.items_center())
+            .child(glide.layer())
             .children(items);
         layout::sidebar(cx)
-            .when(panes.compact, |s| s.px_2())
+            .when(panes.compact, |s| s.px(px(4.)))
             .child(menu)
     }
 
@@ -160,17 +196,54 @@ impl Gallery {
             .child(ui::caption(tr(cx, "gallery-drag-menu"), cx))
     }
 
-    fn split_view(&self, panes: &Panes, detail: Div, cx: &Context<Self>) -> Div {
-        let menu = self.sample_menu(panes, cx);
+    fn split_view(
+        &self,
+        panes: &Panes,
+        detail: Div,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let menu = self.sample_menu(panes, w, cx);
         if panes.compact {
             return layout::split(panes.menu, menu, detail, cx);
         }
+        // Захват стоит в просвете между панелями и подсвечивается под указателем.
+        let c = tokens(cx).colors;
+        let shift = layout::margin(cx) / -2.;
         let handle = resize_handle("sample-divider", Axis::Horizontal)
+            .with_appearance(Rc::new(move |handle, _, _| {
+                let active = handle.is_active();
+                Some(
+                    div()
+                        .relative()
+                        .left(shift)
+                        .flex_none()
+                        .h_full()
+                        .w(px(1.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            div()
+                                .flex_none()
+                                .w(px(4.))
+                                .h(px(40.))
+                                .rounded_full()
+                                .bg(if active {
+                                    c.fill
+                                } else {
+                                    c.muted.opacity(0.35)
+                                })
+                                .group_hover("handle", |s| s.bg(c.fill)),
+                        )
+                        .into_any_element(),
+                )
+            }))
             .on_drag(ResizeMenu, |_, _, _, cx| cx.new(|_| Empty))
             .on_double_click(cx.listener(Self::reset_menu_width));
         let detail = detail.relative().child(handle);
         let (min, max) = (panes.min, panes.max);
-        layout::split(panes.menu, menu.border_r_0(), detail, cx).on_drag_move(cx.listener(
+        layout::split(panes.menu, menu, detail, cx).on_drag_move(cx.listener(
             move |this, e: &DragMoveEvent<ResizeMenu>, _, cx| {
                 let width = (e.event.position.x - e.bounds.left())
                     .round()
@@ -183,51 +256,123 @@ impl Gallery {
         ))
     }
 
-    pub(super) fn layout_sample(&self, width: Pixels, cx: &Context<Self>) -> Div {
+    /// Письма открытой папки. Кнопка строки переносит письмо в другую папку.
+    fn letters(&self, cx: &Context<Self>) -> AnyElement {
+        let t = tokens(cx);
+        let (icon, action) = if self.archive {
+            (IconName::Inbox, "gallery-to-inbox")
+        } else {
+            (IconName::Archive, "gallery-to-archive")
+        };
+        let mut rows = LETTERS
+            .into_iter()
+            .enumerate()
+            .filter(|(i, _)| self.archived[*i] == self.archive)
+            .map(|(i, (mark, title, text))| {
+                let title = tr(cx, title);
+                ui::row(cx)
+                    .flex_shrink_0()
+                    .gap(t.padding * 0.6)
+                    .p(t.gap * 0.75)
+                    .rounded(t.radius)
+                    .hover(|s| s.bg(t.colors.control))
+                    .child(
+                        ui::badge(Icon::new(mark).size(t.body), t.colors.accent, cx)
+                            .size(t.control),
+                    )
+                    .child(
+                        ui::column(cx)
+                            .gap_0()
+                            .min_w_0()
+                            .flex_1()
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .truncate()
+                                    .child(title.clone()),
+                            )
+                            .child(ui::caption(tr(cx, text), cx).truncate()),
+                    )
+                    .child(
+                        ui::icon_button(
+                            ("move-letter", i),
+                            icon,
+                            format!("{} · {title}", tr(cx, action)),
+                            cx,
+                        )
+                        .on_click(cx.listener(move |this, _, w, cx| {
+                            this.archived[i] = !this.archived[i];
+                            // Строка с кнопкой исчезнет, фокус остаётся в разделе.
+                            this.layout_focus[this.split as usize].focus(w, cx);
+                            cx.notify();
+                        })),
+                    )
+            })
+            .peekable();
+        let list = div()
+            .id("letters")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .overflow_y_scroll();
+        if rows.peek().is_none() {
+            return list
+                .justify_center()
+                .child(ui::state_view(ui::State::Empty, tr(cx, "gallery-folder-empty"), cx).p_0())
+                .into_any_element();
+        }
+        list.children(rows).into_any_element()
+    }
+
+    pub(super) fn layout_sample(
+        &self,
+        width: Pixels,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let t = tokens(cx);
         let panes = Panes::new(width, self.split, self.sidebar_width, t);
-        let (icon, key) = if self.archive {
-            (IconName::Archive, "gallery-archive")
-        } else {
-            (IconName::Inbox, "gallery-inbox")
-        };
+        let margin = layout::margin(cx);
+        let workspace = panes.workspace + if self.split { margin } else { px(0.) };
         let measure = ui::row(cx)
             .w_full()
             .child(ui::divider(cx).w_auto().flex_1())
             .child(
-                ui::caption(format!("{:.0} px", panes.workspace.as_f32()), cx)
+                ui::caption(format!("{:.0} px", workspace.as_f32()), cx)
                     .id("workspace-width")
                     .role(Role::Label)
                     .aria_value(format!(
                         "{} · {:.0} px",
                         tr(cx, "gallery-detail"),
-                        panes.workspace.as_f32()
+                        workspace.as_f32()
                     ))
                     .font_family(cx.theme().mono_font_family.clone()),
             )
             .child(ui::divider(cx).w_auto().flex_1());
-        let detail = ui::panel(cx)
+        let detail = ui::card(cx)
             .size_full()
-            .items_center()
-            .child(div().flex_1())
-            .child(Icon::new(icon).size(t.title).text_color(t.colors.accent))
-            .child(ui::heading(tr(cx, key), cx))
-            .child(ui::caption(tr(cx, "gallery-detail"), cx))
-            .child(div().flex_1())
+            .p(t.padding * 0.75)
+            .child(self.letters(cx))
             .child(measure);
+        let detail = div()
+            .size_full()
+            .py(margin)
+            .pr(margin)
+            .when(!self.split, |s| s.pl(margin))
+            .child(detail);
         let content = if self.split {
-            self.split_view(&panes, detail, cx)
+            self.split_view(&panes, detail, w, cx)
         } else {
             layout::page(cx).child(detail)
         };
         ui::column(cx)
             .child(
                 div()
-                    .h((t.body * 20.).clamp(px(240.), px(340.)))
-                    .rounded(t.panel_radius)
-                    .overflow_hidden()
-                    .border_1()
-                    .border_color(t.colors.border)
+                    .h((t.body * 24.).clamp(px(280.), px(400.)))
+                    // Панели выравниваются по краю страницы, отступы уходят наружу.
+                    .m(-margin)
                     .child(content),
             )
             .when(self.split, |s| {
@@ -262,11 +407,11 @@ mod tests {
                     let panes = Panes::new(content, true, choice, t);
                     assert_eq!(single.workspace, panes.menu + panes.workspace);
                     if panes.compact {
-                        assert_eq!(panes.menu, px(64.));
+                        assert_eq!(panes.menu, Panes::icons(t));
                         assert!(panes.workspace >= px(216.));
                     } else {
                         assert!(panes.menu >= panes.min && panes.menu <= panes.max);
-                        assert!(panes.workspace >= t.body * 15.);
+                        assert!(panes.workspace >= t.body * 19.);
                     }
                 }
             }

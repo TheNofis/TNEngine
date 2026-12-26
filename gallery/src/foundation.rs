@@ -8,10 +8,11 @@ use tnengine::{
 
 type Swatch = (&'static str, Hsla);
 
-fn colors(c: ui::Colors) -> [[Swatch; 7]; 2] {
+fn colors(c: ui::Colors) -> [Vec<Swatch>; 2] {
     [
-        [
+        vec![
             ("background", c.background),
+            ("horizon", c.horizon),
             ("surface", c.surface),
             ("sidebar", c.sidebar),
             ("control", c.control),
@@ -19,10 +20,11 @@ fn colors(c: ui::Colors) -> [[Swatch; 7]; 2] {
             ("selected", c.selected),
             ("border", c.border),
         ],
-        [
+        vec![
             ("text", c.text),
             ("muted", c.muted),
             ("accent", c.accent),
+            ("fill", c.fill),
             ("on_accent", c.on_accent),
             ("success", c.success),
             ("warning", c.warning),
@@ -44,14 +46,17 @@ pub(super) fn copy_palette(copies: &Copies, cx: &App) -> Button {
     let c = tokens(cx).colors;
     let source = Source::Palette(c.background, c.accent);
     let copied = copies.active(source, cx);
-    ui::button("copy-palette", tr(cx, "gallery-copy-palette"), cx)
-        .icon(if copied {
-            IconName::Check
-        } else {
-            IconName::ClipboardCopy
-        })
-        .when(copied, |b| b.text_color(c.success))
-        .on_click(copies.handler(source, |cx| palette_text(tokens(cx).colors)))
+    ui::raise(
+        ui::button("copy-palette", tr(cx, "gallery-copy-palette"), cx),
+        cx,
+    )
+    .icon(if copied {
+        IconName::Check
+    } else {
+        IconName::ClipboardCopy
+    })
+    .when(copied, |b| b.text_color(c.success))
+    .on_click(copies.handler(source, |cx| palette_text(tokens(cx).colors)))
 }
 
 fn swatch((name, color): Swatch, stacked: bool, copies: &Copies, cx: &App) -> Button {
@@ -95,21 +100,26 @@ fn swatch((name, color): Swatch, stacked: bool, copies: &Copies, cx: &App) -> Bu
 
 fn color_group(
     title: &'static str,
-    group: [Swatch; 7],
+    group: Vec<Swatch>,
     stacked: bool,
     copies: &Copies,
     cx: &App,
 ) -> Div {
+    let t = tokens(cx);
     let rows = ui::Toolbar::new(title)
         .axis(Axis::Vertical)
         .aria_label(tr(cx, title))
         .flex()
         .flex_col()
-        .children(group.map(|item| swatch(item, stacked, copies, cx)));
+        .children(
+            group
+                .into_iter()
+                .map(|item| swatch(item, stacked, copies, cx)),
+        );
     ui::column(cx)
         .min_w_0()
         .child(ui::heading(tr(cx, title), cx))
-        .child(ui::card(cx).p(px(4.)).child(rows))
+        .child(ui::card(cx).p(t.gap).child(rows))
 }
 
 fn typography(width: Pixels, cx: &App) -> Div {
@@ -194,7 +204,11 @@ pub(super) fn page(width: Pixels, copies: &Copies, cx: &App) -> Div {
                     cx,
                 )),
         )
-        .child(typography(width, cx))
+        .child(
+            ui::card(cx)
+                .p(t.padding * 1.25)
+                .child(typography(width, cx)),
+        )
 }
 
 #[cfg(test)]
@@ -214,9 +228,9 @@ mod tests {
                 .lines()
                 .map(|line| line.split_once('\t').unwrap())
                 .collect::<BTreeMap<_, _>>();
-            assert_eq!(keys.len(), 14);
-            assert_eq!(keys["background"], if dark { "#101629" } else { "#F4F5FF" });
-            assert_eq!(keys["accent"], if dark { "#FFC267" } else { "#884900" });
+            assert_eq!(keys.len(), 16);
+            assert_eq!(keys["background"], if dark { "#12163A" } else { "#E0E2FB" });
+            assert_eq!(keys["accent"], if dark { "#F7B93E" } else { "#8A4A00" });
             assert_eq!(keys["on_accent"], c.on_accent.to_hex());
             assert_eq!(keys["selected"], c.selected.to_hex());
             assert_eq!(keys["warning"], keys["accent"]);

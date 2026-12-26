@@ -1,9 +1,17 @@
 use super::{Gallery, Layout, Page, playground::Example};
+use std::time::Duration;
 use tnengine::{
-    components::{ActiveTheme, button::Button},
-    gpui::{Div, Pixels},
+    components::{ActiveTheme, button::Button, skeleton::Skeleton},
+    gpui::{Div, Pixels, Task},
     prelude::*,
 };
+
+/// Ход работы у кнопки с ожиданием. Задача живёт вместе с состоянием.
+pub(super) enum SyncState {
+    Ready,
+    Running(Task<()>),
+    Done(#[allow(dead_code)] Task<()>),
+}
 
 fn confirm_save(w: &mut Window, cx: &mut App) {
     ui::confirm_with(
@@ -18,9 +26,12 @@ fn confirm_save(w: &mut Window, cx: &mut App) {
 
 impl Gallery {
     pub(super) fn customize_button(&self, cx: &Context<Self>) -> Button {
-        ui::button("customize-button", tr(cx, "gallery-customize-button"), cx)
-            .icon(IconName::SlidersHorizontal)
-            .on_click(cx.listener(|this, _, w, cx| this.open_example(Example::Button, w, cx)))
+        ui::raise(
+            ui::button("customize-button", tr(cx, "gallery-customize-button"), cx),
+            cx,
+        )
+        .icon(IconName::SlidersHorizontal)
+        .on_click(cx.listener(|this, _, w, cx| this.open_example(Example::Button, w, cx)))
     }
 
     pub(super) fn controls(&self, width: Pixels, cx: &Context<Self>) -> Div {
@@ -50,19 +61,41 @@ impl Gallery {
                 }))
             }),
         );
+        let sync = ui::button(
+            "sync",
+            tr(
+                cx,
+                match self.sync {
+                    SyncState::Ready => "gallery-sync",
+                    SyncState::Running(_) => "gallery-syncing",
+                    SyncState::Done(_) => "gallery-synced",
+                },
+            ),
+            cx,
+        )
+        .icon(if matches!(self.sync, SyncState::Done(_)) {
+            IconName::Check
+        } else {
+            IconName::RefreshCw
+        })
+        .loading(matches!(self.sync, SyncState::Running(_)))
+        .on_click(cx.listener(|this, _, _, cx| this.start_sync(cx)));
         let actions = [
             (
                 ui::button("add", tr(cx, "gallery-add"), cx)
                     .primary()
                     .icon(IconName::Plus)
                     .on_click(|_, w, cx| ui::notify(tr(cx, "gallery-added"), w, cx)),
+                "gallery-primary-use",
                 ".primary()",
             ),
             (
                 ui::button("edit", tr(cx, "gallery-edit"), cx)
                     .on_click(cx.listener(|this, _, w, cx| this.edit_project(w, cx))),
+                "gallery-plain-use",
                 "ui::button(…)",
             ),
+            (sync, "gallery-loading-use", ".loading(true)"),
             (
                 ui::button("delete", tr(cx, "gallery-delete"), cx)
                     .danger()
@@ -78,56 +111,93 @@ impl Gallery {
                             |w, cx| ui::notify(tr(cx, "gallery-confirmed"), w, cx),
                         )
                     }),
+                "gallery-danger-use",
                 ".danger()",
             ),
             (
                 ui::button("disabled", tr(cx, "gallery-disabled"), cx).disabled(true),
+                "gallery-disabled-use",
                 ".disabled(true)",
             ),
         ];
-        let inner = width - t.padding * 2. - px(2.);
-        let cell = t.caption * 9.25;
-        let cols = if inner >= cell * 4. + t.padding * 3. {
-            4
-        } else if inner >= cell * 2. + t.padding {
-            2
-        } else {
-            1
-        };
-        let buttons =
-            div()
-                .grid()
-                .grid_cols(cols)
+        let gap = t.padding + t.gap;
+        let half = (width - gap) / 2.;
+        let wide = half >= t.body * 26. + t.padding * 2.;
+        let rows = actions.map(|(button, purpose, method)| {
+            ui::row(cx)
                 .gap(t.padding)
-                .children(actions.map(|(button, method)| {
-                    ui::column(cx).min_w_0().items_center().child(button).child(
-                        ui::caption(method, cx).font_family(cx.theme().mono_font_family.clone()),
-                    )
-                }));
-        let labels = settings::switch_row("gallery.labels", tr(cx, "gallery-show-labels"), cx)
-            .when(inner >= t.body * 26., |s| s.w(t.body * 13.));
-        let sample = ui::card(cx)
-            .gap(t.padding)
-            .child(buttons)
-            .child(ui::divider(cx))
-            .child(
-                ui::row(cx)
-                    .flex_wrap()
-                    .justify_between()
-                    .child(ui::heading(tr(cx, "gallery-shortcuts"), cx))
-                    .child(labels),
-            )
-            .child(tools);
-        let theme = ui::column(cx)
+                .py(t.gap)
+                .child(
+                    div()
+                        .flex()
+                        .w(t.body * 11.)
+                        .flex_shrink_0()
+                        .child(button.max_w_full()),
+                )
+                .child(
+                    ui::column(cx)
+                        .gap(px(2.))
+                        .min_w_0()
+                        .flex_1()
+                        .child(tr(cx, purpose))
+                        .child(
+                            ui::caption(method, cx)
+                                .truncate()
+                                .font_family(cx.theme().mono_font_family.clone()),
+                        ),
+                )
+        });
+        let actions = ui::card(cx)
+            .min_w_0()
+            .justify_between()
+            .child(ui::heading(tr(cx, "gallery-actions"), cx))
+            .children(rows);
+        let icons = ui::card(cx)
+            .gap(t.padding * 0.75)
+            .child(ui::heading(tr(cx, "gallery-shortcuts"), cx))
+            .child(tools)
+            .child(settings::switch_row(
+                "gallery.labels",
+                tr(cx, "gallery-show-labels"),
+                cx,
+            ));
+        let theme = ui::card(cx)
             .gap_1()
             .child(ui::heading(tr(cx, "gallery-theme"), cx))
             .child(settings::mode_picker(cx))
             .child(settings::palette_picker(cx))
             .child(settings::accent_picker(cx));
-        ui::column(cx)
-            .gap(t.padding + t.gap)
-            .child(sample)
-            .child(theme)
+        let side = ui::column(cx).min_w_0().gap(gap).child(icons).child(theme);
+        div()
+            .flex()
+            .gap(gap)
+            .when(!wide, |s| s.flex_col())
+            .child(actions.when(wide, |s| s.w(half)))
+            .child(side.when(wide, |s| s.w(half)))
+    }
+
+    /// Имитирует долгую операцию: ожидание, затем короткое подтверждение.
+    fn start_sync(&mut self, cx: &mut Context<Self>) {
+        let work = cx.spawn(async move |this, cx| {
+            let step = Duration::from_secs(2);
+            cx.background_executor().timer(step).await;
+            let _ = this.update(cx, |this, cx| {
+                // Задача сменяет владельца, чтобы не прервать саму себя.
+                if let SyncState::Running(task) =
+                    std::mem::replace(&mut this.sync, SyncState::Ready)
+                {
+                    this.sync = SyncState::Done(task);
+                }
+                cx.notify();
+            });
+            cx.background_executor().timer(step).await;
+            let _ = this.update(cx, |this, cx| {
+                this.sync = SyncState::Ready;
+                cx.notify();
+            });
+        });
+        self.sync = SyncState::Running(work);
+        cx.notify();
     }
 
     pub(super) fn feedback_picker(&self, layout: Layout, cx: &Context<Self>) -> ui::Toolbar {
@@ -147,11 +217,11 @@ impl Gallery {
                     cx.notify();
                 }))
         });
-        ui::choice_group("states", tr(cx, "gallery-feedback"), buttons, cx)
-            .when(layout.short_header, |s| s.w_full())
+        let group = ui::choice_group("states", tr(cx, "gallery-feedback"), buttons, cx);
+        ui::raise(group, cx).when(layout.short_header, |s| s.w_full())
     }
 
-    pub(super) fn feedback(&self, cx: &Context<Self>) -> Div {
+    pub(super) fn feedback(&self, width: Pixels, cx: &Context<Self>) -> Div {
         use ui::State::*;
         let message = match self.feedback {
             Empty => "gallery-empty-detail",
@@ -179,28 +249,102 @@ impl Gallery {
                 })),
         };
         let t = tokens(cx);
-        let preview = ui::card(cx).min_h(t.body * 16.).justify_center().child(
-            ui::state_view(self.feedback, tr(cx, message), cx)
-                .px_0()
-                .child(action.mt(t.gap)),
-        );
-        ui::column(cx)
-            .gap(t.padding)
-            .child(preview)
-            .child(ui::heading(tr(cx, "gallery-actions"), cx))
-            .child(
-                ui::row(cx)
-                    .flex_wrap()
-                    .child(
-                        ui::button("notification", tr(cx, "gallery-notify"), cx)
-                            .icon(IconName::Bell)
-                            .on_click(|_, w, cx| ui::notify(tr(cx, "gallery-saved"), w, cx)),
-                    )
-                    .child(
-                        ui::button("confirmation", tr(cx, "gallery-dialog"), cx)
-                            .icon(IconName::MessageSquare)
-                            .on_click(|_, w, cx| confirm_save(w, cx)),
-                    ),
-            )
+        let view = ui::state_view(self.feedback, tr(cx, message), cx)
+            .p_0()
+            .child(action.mt(t.gap));
+        let wide = width >= t.body * 44.;
+        let preview = ui::card(cx)
+            .relative()
+            .h(t.body * 21.)
+            .justify_center()
+            // Очертания списка показывают, что появится на месте сообщения.
+            .when(wide && self.feedback == Loading, |s| {
+                s.child(ghost_rows(cx))
+            })
+            .child(view);
+        let messages = [
+            (
+                IconName::Bell,
+                "gallery-notify",
+                "gallery-notify-use",
+                ui::button("notification", tr(cx, "gallery-show"), cx)
+                    .on_click(|_, w, cx| ui::notify(tr(cx, "gallery-saved"), w, cx)),
+            ),
+            (
+                IconName::MessageSquare,
+                "gallery-dialog",
+                "gallery-dialog-use",
+                ui::button("confirmation", tr(cx, "gallery-show"), cx)
+                    .on_click(|_, w, cx| confirm_save(w, cx)),
+            ),
+        ]
+        .map(|(icon, title, detail, button)| {
+            let label = format!("{} · {}", tr(cx, "gallery-show"), tr(cx, title));
+            ui::card(cx)
+                .min_w_0()
+                .when(wide, |s| s.flex_1())
+                .flex_row()
+                .items_center()
+                .gap(t.padding * 0.75)
+                .child(ui::badge(
+                    Icon::new(icon).size(t.heading),
+                    t.colors.accent,
+                    cx,
+                ))
+                .child(
+                    ui::column(cx)
+                        .gap(px(2.))
+                        .min_w_0()
+                        .flex_1()
+                        .child(ui::heading(tr(cx, title), cx))
+                        .child(ui::caption(tr(cx, detail), cx)),
+                )
+                .child(button.accessibility_label(label).flex_shrink_0())
+        });
+        ui::column(cx).gap(t.padding + t.gap).child(preview).child(
+            div()
+                .flex()
+                .gap(t.padding + t.gap)
+                .when(!wide, |s| s.flex_col())
+                .children(messages),
+        )
     }
+}
+
+/// Очертания строк по краям карточки. Середину занимает сообщение.
+/// Без анимаций они неподвижны.
+fn ghost_rows(cx: &App) -> Div {
+    let t = tokens(cx);
+    let bar = |width: Pixels, height: Pixels| {
+        let shape = div().w(width).h(height).flex_shrink_0().rounded_full();
+        if t.animations {
+            shape.child(
+                Skeleton::new()
+                    .size_full()
+                    .rounded_full()
+                    .bg(t.colors.border),
+            )
+        } else {
+            shape.bg(t.colors.control)
+        }
+    };
+    ui::column(cx)
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .p(t.padding)
+        .justify_between()
+        .children([11., 8., 13., 9., 10.].map(|width| {
+            ui::row(cx)
+                .gap(t.padding * 0.6)
+                .child(bar(t.control, t.control))
+                .child(
+                    ui::column(cx)
+                        .flex_1()
+                        .child(bar(t.body * (width * 0.6), t.gap))
+                        .child(bar(t.body * width, t.gap)),
+                )
+                .child(bar(t.control * 1.8, t.control * 0.7))
+        }))
 }

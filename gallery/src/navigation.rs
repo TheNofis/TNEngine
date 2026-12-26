@@ -1,52 +1,12 @@
 use super::{Gallery, Layout};
 use crate::{appearance, playground::Example};
 use tnengine::{
-    components::{WindowExt, button::Button, kbd::Kbd, scroll::ScrollableElement},
-    gpui::{self, Div, FontWeight, Pixels},
+    components::WindowExt,
+    gpui::{self, Anchor, AnyElement},
     prelude::*,
 };
 
 gpui::actions!(gallery, [FindSection, SwitchPane]);
-
-struct MenuSpacing {
-    row: Pixels,
-    gap: Pixels,
-    bottom: Pixels,
-    headings: bool,
-}
-
-impl MenuSpacing {
-    const FOCUS: Pixels = px(4.);
-    const DIVIDER_GAP: Pixels = px(8.);
-
-    fn new(layout: Layout, height: Pixels, t: ui::Tokens) -> Self {
-        let rows = Page::ALL.len() as f32;
-        let normal = if layout.compact {
-            t.control.max(px(38.))
-        } else {
-            t.control + t.gap
-        };
-        // Свободное место после шапки, рамок фокуса и разделителя настроек.
-        let space = height - layout.header_height - Self::FOCUS * 2. - Self::DIVIDER_GAP - px(1.);
-        let headings = !layout.compact
-            && space >= (normal + px(4.)) * rows + px(12.) + (t.body * 2. + px(28.)) * 2.;
-        let tight = space < (normal + px(4.)) * rows + px(12.);
-        let (gap, bottom) = if tight {
-            (px(3.), px(6.))
-        } else {
-            (px(4.), px(12.))
-        };
-        let row = ((space - bottom) / rows - gap)
-            .floor()
-            .clamp(px(32.), normal);
-        Self {
-            row,
-            gap,
-            bottom,
-            headings,
-        }
-    }
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Page {
@@ -119,8 +79,7 @@ impl Gallery {
             return;
         }
         if self.content_focus.contains_focused(w, cx) {
-            self.current_section.focus(w, cx);
-            w.focus_next(cx);
+            self.section_focus[self.page as usize].focus(w, cx);
         } else {
             self.scroll.set_offset(Default::default());
             self.focus_content(w, cx);
@@ -143,224 +102,43 @@ impl Gallery {
         self.focus_content(w, cx);
     }
 
-    pub(super) fn nav(&self, layout: Layout, height: Pixels, cx: &mut Context<Self>) -> Div {
+    pub(super) fn dock(&self, layout: Layout, cx: &mut Context<Self>) -> ui::Toolbar {
         let t = tokens(cx);
-        let compact = layout.compact;
-        let inset = px(if compact { 6. } else { 12. });
-        let spacing = MenuSpacing::new(layout, height, t);
-        let brand = ui::row(cx)
-            .h(layout.header_height)
-            .flex_shrink_0()
-            .when(!compact, |s| s.pl(inset + px(8.)).pr(inset))
-            .when(compact, |s| s.justify_center())
-            .child(
-                Icon::new(IconName::Component)
-                    .text_color(t.colors.accent)
-                    .size(if compact { px(25.) } else { px(30.) }),
-            )
-            .when(!compact, |s| {
-                s.child(
-                    ui::column(cx)
-                        .min_w_0()
-                        .gap_0()
-                        .child(ui::heading("TNEngine", cx))
-                        .child(
-                            ui::caption(
-                                tr(
-                                    cx,
-                                    if t.body <= px(15.) {
-                                        "gallery-name"
-                                    } else {
-                                        "gallery-custom"
-                                    },
-                                ),
-                                cx,
-                            )
-                            .truncate(),
-                        ),
-                )
-            });
-        // Отступ внутри прокрутки оставляет место для внешней рамки фокуса.
-        let mut menu = ui::column(cx)
-            .px(inset)
-            .py(MenuSpacing::FOCUS)
-            .gap(spacing.gap)
-            .when(compact, |s| s.items_center());
-        let sidebar = layout::sidebar(cx)
-            .gap(spacing.gap)
-            .p_0()
-            .pb(spacing.bottom)
-            .child(brand);
-        let mut sections = ui::Toolbar::new("sidebar-sections")
-            .axis(gpui::Axis::Vertical)
-            .aria_label(tr(cx, "gallery-sections"))
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .gap(spacing.gap);
-        for page in Page::ALL {
-            if spacing.headings && matches!(page, Page::Controls | Page::Foundation) {
-                let section = if page == Page::Controls {
-                    "gallery-library"
-                } else {
-                    "gallery-system"
-                };
-                menu = menu.child(
-                    ui::caption(tr(cx, section), cx)
-                        .font_weight(FontWeight::MEDIUM)
-                        .px(px(12.))
-                        .pt(px(20.))
-                        .pb_1(),
-                );
-            }
+        let items = Page::ALL.map(|page| {
             let (icon, key, _) = page.info();
-            let selected = self.page == page;
-            let item = if compact {
-                layout::nav_icon(key, icon, tr(cx, key), selected, cx)
-            } else {
-                layout::nav_item(key, icon, tr(cx, key), selected, cx)
-            };
-            let item = item.h(spacing.row).when(selected, |s| {
-                s.tooltip(format!(
-                    "{} · {} (F6)",
-                    tr(cx, key),
-                    tr(cx, "gallery-switch-pane")
-                ))
-            });
-            let item = ui::row(cx)
-                .w_full()
-                .justify_center()
-                .flex_shrink_0()
-                .child(item.on_click(cx.listener(move |this, _, _, cx| this.navigate(page, cx))))
-                .when(selected, |s| {
-                    s.track_focus(&self.current_section).tab_stop(false)
-                });
-            if page == Page::Settings {
-                sections = sections
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_h_0()
-                            .child(menu)
-                            .overflow_y_scrollbar()
-                            .id("navigation"),
-                    )
-                    .child(
-                        ui::column(cx)
-                            .flex_shrink_0()
-                            .px(inset)
-                            .gap(MenuSpacing::DIVIDER_GAP)
-                            .child(ui::divider(cx))
-                            .child(item),
-                    );
-                break;
-            }
-            menu = menu.child(item);
+            layout::nav_icon(key, icon, tr(cx, key), self.page == page, cx)
+                .track_focus(&self.section_focus[page as usize])
+                .on_click(cx.listener(move |this, _, _, cx| this.navigate(page, cx)))
+        });
+        let dock = layout::dock("sections", tr(cx, "gallery-sections"), items, cx);
+        if !layout.wide {
+            return dock;
         }
-        sidebar.child(sections)
+        dock.child(
+            div()
+                .mx_1()
+                .h(t.control * 0.6)
+                .w(px(1.))
+                .bg(t.colors.border),
+        )
+        .children(self.actions(Anchor::BottomRight, cx))
     }
 
-    pub(super) fn toolbar(&self, layout: Layout, w: &Window, cx: &mut Context<Self>) -> Div {
-        let t = tokens(cx);
-        let wide = !layout.short_header;
-        let label = tr(cx, "gallery-find");
-        let search = if wide {
-            Button::new("quick-search")
-                .ghost()
-                .h(t.control + px(2.))
-                .w((layout.content * 0.52).min(t.body * 26.).max(t.body * 21.))
-                .px_3()
-                .tab_stop(true)
-                .border_1()
-                .border_color(t.colors.border)
-                .bg(t.colors.surface)
-                .accessibility_label(label.clone())
-                .child(
-                    ui::row(cx)
-                        .w_full()
-                        .text_color(t.colors.muted)
-                        .child(Icon::new(IconName::Search).size(t.body + px(2.)))
-                        .child(div().flex_1().min_w_0().truncate().child(label))
-                        .when_some(
-                            Kbd::binding_for_action(&FindSection, Some("Gallery"), w),
-                            |s, key| s.child(key.outline()),
-                        ),
-                )
-        } else {
-            ui::icon_button("quick-search", IconName::Search, label, cx)
-        }
-        .on_click(cx.listener(|this, _, w, cx| this.find_section(w, cx)));
-        let (switch, next, mode) = if t.dark {
+    /// Поиск, палитра и яркость. В широком окне стоят в доке, в узком в шапке.
+    pub(super) fn actions(&self, anchor: Anchor, cx: &mut Context<Self>) -> [AnyElement; 3] {
+        let (switch, next, mode) = if tokens(cx).dark {
             (IconName::Sun, "tn-light", ThemeMode::Light)
         } else {
             (IconName::Moon, "tn-dark", ThemeMode::Dark)
         };
-        let mut actions = ui::row(cx).when(!wide, |s| s.gap_1()).flex_shrink_0();
-        let toolbar = ui::row(cx)
-            .justify_between()
-            .px(layout.inset)
-            .h(layout.header_height)
-            .flex_shrink_0()
-            .border_b_1()
-            .border_color(t.colors.border);
-        let toolbar = if wide {
-            toolbar.child(search)
-        } else {
-            actions = actions.child(search);
-            toolbar.child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr(cx, self.page.info().1)),
-            )
-        };
-        toolbar.child(
-            actions
-                .child(appearance::picker(wide, cx))
-                .when(wide, |s| {
-                    s.child(div().h(t.body + px(4.)).w(px(1.)).bg(t.colors.border))
-                })
-                .child(
-                    ui::icon_button("mode-toggle", switch, tr(cx, next), cx).on_click(
-                        move |_, w, cx| update_preferences(w, cx, |p| p.theme.mode = mode),
-                    ),
-                ),
-        )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_section_is_visible_at_minimum_height() {
-        for density in [Density::Compact, Density::Normal, Density::Comfortable] {
-            for font_size in 12..=20 {
-                let t = ui::Tokens::resolve(
-                    Theme {
-                        density,
-                        font_size,
-                        ..Theme::default()
-                    },
-                    true,
-                );
-                for width in [375., 840., 1100.] {
-                    let layout = Layout::new(px(width), t);
-                    let menu = MenuSpacing::new(layout, px(360.), t);
-                    assert!(!menu.headings);
-                    assert!(menu.row >= px(33.));
-                    let total = layout.header_height
-                        + (menu.row + menu.gap) * Page::ALL.len() as f32
-                        + MenuSpacing::FOCUS * 2.
-                        + MenuSpacing::DIVIDER_GAP
-                        + px(1.)
-                        + menu.bottom;
-                    assert!(total <= px(360.));
-                }
-            }
-        }
+        let search = ui::icon_button("quick-search", IconName::Search, tr(cx, "gallery-find"), cx)
+            .on_click(cx.listener(|this, _, w, cx| this.find_section(w, cx)));
+        let mode = ui::icon_button("mode-toggle", switch, tr(cx, next), cx)
+            .on_click(move |_, w, cx| update_preferences(w, cx, |p| p.theme.mode = mode));
+        [
+            search.into_any_element(),
+            appearance::picker(anchor, cx).into_any_element(),
+            mode.into_any_element(),
+        ]
     }
 }

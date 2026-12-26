@@ -16,11 +16,7 @@ impl Page {
     // Используем подписи с самих экранов. Они остаются синхронны при смене языка.
     fn keywords(self) -> &'static [&'static str] {
         match self {
-            Self::Playground => &[
-                "gallery-properties",
-                "gallery-grid",
-                "gallery-preview-width",
-            ],
+            Self::Playground => &["gallery-properties", "gallery-preview-width"],
             Self::Controls => &[
                 "gallery-actions",
                 "gallery-add",
@@ -278,6 +274,7 @@ impl Gallery {
             let search = state.downgrade();
             let command = Command::new(&state)
                 .bordered(false)
+                .rounded(tokens(cx).radius)
                 .placeholder(tr(cx, "gallery-find"))
                 .aria_label(tr(cx, "gallery-find"))
                 .highlight_matches(true)
@@ -322,6 +319,7 @@ impl Gallery {
                 .width((viewport.width - px(32.)).min(px(500.)))
                 .close_button(false)
                 .p_0()
+                .rounded(tokens(cx).radius)
                 .child(command)
         });
     }

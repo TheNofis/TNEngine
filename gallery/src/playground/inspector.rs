@@ -1,56 +1,35 @@
 //! Панель редактирования выбранного примера.
-use super::{Example, Playground, Style, stage_header};
+use super::{Example, Playground, Style};
 use tnengine::{
     components::{
         ActiveTheme,
         slider::{Slider, SliderState},
     },
-    gpui::{Div, FontWeight},
+    gpui::Div,
     prelude::*,
 };
 
 impl Playground {
-    pub(super) fn properties(&self, side_by_side: bool, cx: &mut Context<Self>) -> Div {
+    pub(super) fn properties(&self, can_narrow: bool, cx: &mut Context<Self>) -> Div {
         let t = tokens(cx);
-        let header = stage_header(cx)
-            .pr(t.gap)
+        let header = ui::row(cx)
+            .justify_between()
             .child(ui::heading(tr(cx, "gallery-properties"), cx))
             .child(
-                ui::row(cx)
-                    .gap_1()
-                    .when(!side_by_side, |s| {
-                        s.child(
-                            ui::icon_button(
-                                "to-preview",
-                                IconName::ArrowUp,
-                                tr(cx, "gallery-to-preview"),
-                                cx,
-                            )
-                            .track_focus(&self.to_preview)
-                            .on_click(cx.listener(|this, _, w, cx| {
-                                this.to_inspector.focus(w, cx);
-                                this.scroll.set_offset(Default::default());
-                                cx.notify();
-                            })),
-                        )
-                    })
-                    .child(
-                        ui::icon_button(
-                            "reset-example",
-                            IconName::RotateCcw,
-                            tr(cx, "gallery-reset-example"),
-                            cx,
-                        )
-                        .disabled(!self.modified(cx))
-                        .on_click(cx.listener(|this, _, w, cx| this.reset(w, cx))),
-                    ),
+                ui::icon_button(
+                    "reset-example",
+                    IconName::RotateCcw,
+                    tr(cx, "gallery-reset-example"),
+                    cx,
+                )
+                .disabled(!self.modified(cx))
+                .on_click(cx.listener(|this, _, w, cx| this.reset(w, cx))),
             );
-        let panel = ui::panel(cx).min_w_0().gap(t.padding);
+        let panel = ui::card(cx).min_w_0().gap(t.gap * 2.).child(header);
         let fields = match self.example {
             Example::Card => panel
                 .child(text_field("gallery-cover-title", &self.title, cx))
                 .child(slider("gallery-cover-height", &self.height, " px", cx))
-                .child(ui::divider(cx))
                 .child(toggle(
                     "gallery-show-size",
                     self.show_size,
@@ -78,7 +57,6 @@ impl Playground {
                         |this, style| this.button.style = style,
                         cx,
                     ))
-                    .child(ui::divider(cx))
                     .child(toggle(
                         "gallery-action-icon",
                         !self.button.hide_icon,
@@ -101,7 +79,6 @@ impl Playground {
                     cx,
                 ))
                 .child(slider("gallery-progress-value", &self.progress, "%", cx))
-                .child(ui::divider(cx))
                 .child(toggle(
                     "gallery-percentage",
                     self.percent,
@@ -109,12 +86,27 @@ impl Playground {
                     cx,
                 )),
         };
-        ui::column(cx)
-            .min_w_0()
-            .gap_0()
-            .bg(t.colors.surface)
-            .child(header)
-            .child(fields)
+        fields
+            .when(can_narrow, |s| s.child(self.width_picker(cx)))
+            .child(settings::accent_picker(cx).py_0())
+    }
+
+    fn width_picker(&self, cx: &Context<Self>) -> Div {
+        let label = tr(cx, "gallery-preview-width");
+        let buttons = [
+            (false, IconName::Monitor, "gallery-wide"),
+            (true, IconName::Smartphone, "gallery-narrow"),
+        ]
+        .map(|(narrow, icon, key)| {
+            ui::icon_button(key, icon, tr(cx, key), cx)
+                .selected(self.narrow == narrow)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.narrow = narrow;
+                    cx.notify();
+                }))
+        });
+        let group = ui::choice_group("preview-width", label.clone(), buttons, cx);
+        ui::setting_row(label, group, cx).py_0()
     }
 }
 
@@ -167,7 +159,7 @@ fn slider(key: &'static str, state: &Entity<SliderState>, unit: &'static str, cx
             ui::row(cx)
                 .flex_wrap()
                 .justify_between()
-                .child(div().font_weight(FontWeight::MEDIUM).child(label.clone()))
+                .child(label.clone())
                 .child(
                     ui::caption(format!("{value:.0}{unit}"), cx)
                         .font_family(cx.theme().mono_font_family.clone()),
@@ -175,13 +167,14 @@ fn slider(key: &'static str, state: &Entity<SliderState>, unit: &'static str, cx
         )
         .child(
             ui::row(cx)
+                .gap_0()
                 .child(step(false))
                 .child(
                     ui::row(cx).flex_1().min_w_0().px_1().child(
                         Slider::new(state)
                             .accessibility_label(label.clone())
-                            .bg(t.colors.accent)
-                            .text_color(t.colors.text),
+                            .bg(t.colors.fill)
+                            .text_color(tnengine::gpui::white()),
                     ),
                 )
                 .child(step(true)),
@@ -195,20 +188,17 @@ fn choice<T: Copy + PartialEq + 'static>(
     change: fn(&mut Playground, T),
     cx: &Context<Playground>,
 ) -> Div {
-    let t = tokens(cx);
     let buttons = variants.iter().map(|&(value, key)| {
         ui::button(key, tr(cx, key), cx)
             .selected(value == current)
-            .px(px(5.))
+            .px(px(6.))
             .flex_grow(1.)
             .on_click(cx.listener(move |this, _, _, cx| {
                 change(this, value);
                 cx.notify();
             }))
     });
-    let choices = ui::choice_group(label, tr(cx, label), buttons, cx)
-        .border_0()
-        .bg(t.colors.background);
+    let choices = ui::choice_group(label, tr(cx, label), buttons, cx);
     ui::field(tr(cx, label), choices, cx)
 }
 
