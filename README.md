@@ -12,7 +12,7 @@
 
 </div>
 
-![TNEngine Playground in dark mode with a mountain lake card, live property editor and four theme previews](docs/images/playground.png)
+![TNEngine Playground in light mode with a mountain lake card on a soft gradient, a floating property panel and a navigation dock](docs/images/playground.png)
 
 TNEngine brings themed components, persistent settings, localization and background jobs to GPUI. Start with a generated project or [add TNEngine to an existing GPUI window](examples/minimal/examples/embedded.rs). Your app controls the screen layout and navigation.
 
@@ -49,9 +49,9 @@ Omit `--vendor-engine` to develop against your local TNEngine checkout. The [sta
 
 ## Themes and typography
 
-Choose Graphite, Slate, Midnight or Warm, then adjust the accent and switch between light and dark modes. Open **Colors & type** to inspect the active theme. Select a swatch to copy its HEX value or use **Copy palette** to export all 14 named colors as tab-separated text.
+Choose Graphite, Slate, Midnight or Warm, then adjust the accent and switch between light and dark modes. Open **Colors & type** to inspect the active theme. Select a swatch to copy its HEX value or use **Copy palette** to export all 16 named colors as tab-separated text.
 
-![Colors and type in light mode showing Graphite surface colors, text and accent colors, and the Inter type scale](docs/images/colors-and-type.png)
+![Colors and type in dark mode with four palette previews, accent swatches and the Slate surface and text colors](docs/images/colors-and-type.png)
 
 ## Examples
 
