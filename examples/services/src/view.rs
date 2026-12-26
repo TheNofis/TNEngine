@@ -41,9 +41,7 @@ impl Timer {
                     });
                 }))
         });
-        ui::choice_pairs("presets", tr(cx, "timer-presets"), buttons, cx)
-            .flex_grow(1.)
-            .bg(tokens(cx).colors.background)
+        ui::choice_pairs("presets", tr(cx, "timer-presets"), buttons, cx).flex_grow(1.)
     }
 
     fn timer(&self, inset: Pixels, short: bool, cx: &Context<Self>) -> Div {
@@ -75,7 +73,7 @@ impl Timer {
                         } else {
                             (t.body * 11.).clamp(px(152.), px(192.))
                         })
-                        .color(t.colors.accent)
+                        .color(t.colors.fill)
                         .value(f32::from(percent))
                         .accessibility_label(format!("{}. {label} {time} · {elapsed}", self.title))
                         .child(dial),
@@ -114,7 +112,7 @@ impl Render for Timer {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = tokens(cx);
         let short = w.viewport_size().height < px(450.);
-        let inset = if short { t.gap.min(px(8.)) } else { t.padding };
+        let inset = if short { px(12.) } else { t.padding };
         let (icon, action) = if self.settings {
             (IconName::ArrowLeft, "timer-title")
         } else {
@@ -156,12 +154,12 @@ impl Render for Timer {
                 )),
             );
         let body = if self.settings {
-            settings::page(cx, self.autostart.clone())
+            ui::card(cx).child(settings::page(cx, self.autostart.clone()))
         } else {
             ui::column(cx)
                 .gap(t.padding)
                 .child(self.timer(inset, short, cx))
-                .child(self.system_controls(cx))
+                .child(self.system_controls(cx).p(inset))
         };
         let content = ui::column(cx)
             .mx_auto()

@@ -47,7 +47,7 @@ impl Timer {
 
     pub(super) fn system_controls(&self, cx: &Context<Self>) -> Div {
         let desktop = self.desktop.read(cx);
-        let mut group = ui::column(cx)
+        let mut group = ui::card(cx)
             .child(ui::heading(tr(cx, "timer-system"), cx))
             .child(settings::switch_row(
                 "timer.notify",
