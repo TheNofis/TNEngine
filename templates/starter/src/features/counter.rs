@@ -98,13 +98,16 @@ impl Counter {
 }
 
 impl Render for Counter {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = tokens(cx);
-        let controls = ui::column(cx)
+        // В низком окне карточка должна поместиться над доком целиком.
+        let short = w.viewport_size().height < t.body * 28.;
+        let controls = ui::card(cx)
             .w_full()
-            .max_w(t.body * 23.)
-            .gap(t.padding)
-            .child(self.total(cx).pb(t.gap))
+            .max_w(t.body * 25.)
+            .p(t.padding * if short { 0.75 } else { 1.25 })
+            .gap(if short { t.gap } else { t.padding })
+            .child(self.total(cx).when(!short, |s| s.pb(t.gap)))
             .child(self.actions(cx))
             .child(ui::divider(cx))
             .child(step_picker(cx));
@@ -112,9 +115,17 @@ impl Render for Counter {
             .id("counter")
             .role(Role::Main)
             .aria_label(tr(cx, "app-counter"))
-            .items_center()
-            .justify_center()
-            .px(px(12.))
-            .child(controls)
+            .overflow_y_scroll()
+            .child(
+                ui::column(cx)
+                    .min_h_full()
+                    .flex_shrink_0()
+                    .items_center()
+                    .justify_center()
+                    .px(layout::margin(cx))
+                    .pt(layout::margin(cx))
+                    .pb(layout::dock_space(cx))
+                    .child(controls),
+            )
     }
 }

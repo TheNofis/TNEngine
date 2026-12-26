@@ -9,7 +9,7 @@ pub fn run() -> gpui::Result<()> {
         .id("com.thenofis.tn-starter")
         .version(env!("CARGO_PKG_VERSION"))
         .min_size(375., 360.)
-        .theme(Theme::new().palette(Palette::Slate).accent(Accent::Blue))
+        .theme(Theme::new().palette(Palette::Slate).accent(Accent::Coral))
         .locale("en", include_str!("../../locales/en.ftl"))
         .locale("ru", include_str!("../../locales/ru.ftl"));
     #[cfg(feature = "updates")]
@@ -42,38 +42,21 @@ impl Workspace {
 }
 
 impl Render for Workspace {
-    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = tokens(cx);
-        let compact = w.viewport_size().width < px(810.);
-        let rail = if compact {
-            (t.control + px(18.)).max(px(60.))
-        } else {
-            px(210.)
-        };
-        let inset = if compact { px(12.) } else { t.padding };
-        let sidebar = layout::sidebar(cx).when(compact, |s| s.px_2());
-        let mut menu = ui::Toolbar::new("navigation")
-            .axis(gpui::Axis::Vertical)
-            .aria_label(tr(cx, "app-sections"))
-            .flex()
-            .flex_col()
-            .gap(t.gap)
-            .when(compact, |s| s.items_center());
-        for (page, icon, key) in [
+        let items = [
             (Page::Counter, IconName::Plus, "app-counter"),
             (Page::Settings, IconName::Settings, "tn-settings"),
-        ] {
-            let selected = self.page == page;
-            let button = if compact {
-                layout::nav_icon(key, icon, tr(cx, key), selected, cx)
-            } else {
-                layout::nav_item(key, icon, tr(cx, key), selected, cx)
-            };
-            menu = menu.child(button.on_click(cx.listener(move |this, _, _, cx| {
-                this.page = page;
-                cx.notify();
-            })));
-        }
+        ]
+        .map(|(page, icon, key)| {
+            layout::nav_icon(key, icon, tr(cx, key), self.page == page, cx).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.page = page;
+                    cx.notify();
+                },
+            ))
+        });
+        let dock = layout::dock("navigation", tr(cx, "app-sections"), items, cx);
 
         let content = match self.page {
             Page::Counter => self.counter.clone().into_any_element(),
@@ -82,12 +65,15 @@ impl Render for Workspace {
                 #[cfg(feature = "desktop")]
                 let extra = ui::column(cx).child(extra).child(self.autostart.clone());
                 let body = ui::column(cx)
-                    .p(inset)
+                    .px(layout::margin(cx))
+                    .pt(t.padding * 1.25)
+                    .pb(layout::dock_space(cx))
+                    .gap(t.padding)
                     .w_full()
-                    .max_w(px(960.))
+                    .max_w(px(760.))
                     .mx_auto()
                     .child(ui::title(tr(cx, "tn-settings"), cx))
-                    .child(settings::page(cx, extra));
+                    .child(ui::card(cx).child(settings::page(cx, extra)));
                 div()
                     .id("settings")
                     .role(gpui::Role::Main)
@@ -98,6 +84,6 @@ impl Render for Workspace {
                     .into_any_element()
             }
         };
-        layout::split(rail, sidebar.child(menu), content, cx)
+        layout::docked(content, dock, cx)
     }
 }
